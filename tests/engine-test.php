@@ -7,6 +7,17 @@
 
 define( 'ABSPATH', __DIR__ );
 
+if ( ! function_exists( 'esc_html' ) ) {
+	/**
+	 * Minimal stand-in for the WordPress escaper.
+	 *
+	 * @param mixed $text Text.
+	 */
+	function esc_html( $text ): string {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
 require dirname( __DIR__ ) . '/includes/Money.php';
 require dirname( __DIR__ ) . '/includes/Digits.php';
 require dirname( __DIR__ ) . '/includes/Jalali.php';
@@ -117,6 +128,33 @@ check( 'سلام علی' === Contracts::fill( 'سلام {customer_name}', array(
 check( 'تأییدشده' === Documents::watermark( 'paid' ), 'paid watermark' );
 check( 'بیعانه ثبت شد' === Documents::watermark( 'deposit' ), 'deposit watermark' );
 check( str_contains( Documents::watermark( 'quote' ), 'پیش‌فاکتور' ), 'quote watermark' );
+
+$sample = array(
+	'public_number' => 'UF-1',
+	'created_at'    => '2024-03-20 00:00:00',
+	'status'        => 'quote',
+	'payment_mode'  => 'deposit',
+	'answers'       => array( 'site_type' => 'edu' ),
+	'customer'      => array( 'name' => 'علی', 'phone' => '09120000000', 'business' => 'آموزش' ),
+	'pricing'       => array(
+		'lines'                 => array(
+			array( 'label' => 'سایت آموزشی', 'usd' => 900, 'toman' => 261000000 ),
+		),
+		'total_toman'           => 261000000,
+		'deposit_toman'         => 78300000,
+		'balance_after_deposit' => 182700000,
+		'rate'                  => 290000,
+	),
+);
+$summary = Contracts::customerSummary( $sample, 'deposit' );
+$table   = Contracts::itemsTable( $sample['pricing'] );
+$signed  = Contracts::closing( $sample, 'وبلبز' );
+check( ! str_contains( $summary, 'دلار' ), 'customer summary hides dollar' );
+check( str_contains( $summary, 'رزرو و بیعانه' ), 'customer summary explains deposit' );
+check( str_contains( $summary, 'آموزشی' ), 'customer summary names the site type' );
+check( ! str_contains( $table, 'دلار' ) && str_contains( $table, 'تومان' ), 'customer lines are toman only' );
+check( str_contains( $signed, 'امضا' ) && str_contains( $signed, 'رزرو و بیعانه' ), 'issued contract has signature and deposit terms' );
+check( ! str_contains( Contracts::withoutDollar( 'معادل ۱۰ دلار.' ), 'دلار' ), 'dollar sentence is removed' );
 
 if ( 0 !== $failed ) {
 	fwrite( STDERR, "{$failed} failed\n" );

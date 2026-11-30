@@ -212,6 +212,7 @@
 	function inspector() {
 		var col = el( 'div', 'uf-col uf-inspector' );
 		col.appendChild( el( 'h2', '', 'تنظیم' ) );
+		col.appendChild( el( 'p', 'uf-help', 'قیمت‌ها را به دلار وارد کن. فقط تو در پیشخوان دلار را می‌بینی. مشتری جمع را به تومان می‌بیند.' ) );
 		col.appendChild( labeled( 'مبلغ پایه، دلار', input( data.settings.base_price_usd, function ( value ) { data.settings.base_price_usd = value; }, 'number' ) ) );
 		col.appendChild( labeled( 'بیعانه', select( data.settings.deposit_type, [ [ 'percent', 'درصد' ], [ 'fixed_usd', 'مبلغ ثابت دلار' ] ], function ( value ) { data.settings.deposit_type = value; } ) ) );
 		col.appendChild( labeled( 'مقدار بیعانه', input( data.settings.deposit_value, function ( value ) { data.settings.deposit_value = value; }, 'number' ) ) );

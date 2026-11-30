@@ -47,31 +47,50 @@ final class Form {
 				</div>
 				<aside class="uf-summary">
 					<p class="uf-kicker">جمع سفارش</p>
-					<p class="uf-rate" id="uf-rate"></p>
 					<ul class="uf-lines" id="uf-lines"></ul>
 					<p class="uf-total" id="uf-total"></p>
 					<p class="uf-deposit" id="uf-deposit"></p>
 					<div class="uf-modes" id="uf-modes">
 						<label data-mode="full"><input type="radio" name="uf_mode" value="full" checked> پرداخت یکجا با زرین‌پال</label>
-						<label data-mode="deposit"><input type="radio" name="uf_mode" value="deposit"> رزرو / بیعانه با زرین‌پال</label>
+						<label data-mode="deposit"><input type="radio" name="uf_mode" value="deposit"> رزرو و بیعانه با زرین‌پال</label>
 						<label data-mode="snapp" hidden><input type="radio" name="uf_mode" value="snapp"> اقساط اسنپ‌پی</label>
 						<label data-mode="digipay"><input type="radio" name="uf_mode" value="digipay"> اقساط دیجی‌پی</label>
 					</div>
 					<p class="uf-snapp" id="uf-snapp"></p>
-					<label class="uf-accept"><input type="checkbox" id="uf-accept"> متن قرارداد را خواندم و می‌پذیرم.</label>
-					<div class="uf-preview" id="uf-preview"></div>
+					<label class="uf-accept"><input type="checkbox" id="uf-accept"> خلاصه قرارداد را خواندم و می‌پذیرم.</label>
 					<div class="uf-actions">
-						<button type="button" class="uf-button uf-button-ghost" data-action="preview">متن قرارداد</button>
-						<button type="button" class="uf-button uf-button-ghost" data-action="quote">چاپ پیش‌فاکتور</button>
-						<button type="button" class="uf-button" data-action="pay">ثبت سفارش و پرداخت</button>
-						<button type="button" class="uf-button uf-button-line" data-action="consult">درخواست مشاوره</button>
+						<button type="button" class="uf-button uf-button-ghost" data-action="preview"><?php echo self::icon( 'doc' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><span>متن قرارداد</span></button>
+						<button type="button" class="uf-button uf-button-ghost" data-action="quote"><?php echo self::icon( 'print' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><span>چاپ پیش‌فاکتور</span></button>
+						<button type="button" class="uf-button" data-action="pay"><span>ثبت سفارش و پرداخت</span></button>
+						<button type="button" class="uf-button uf-button-line" data-action="consult"><?php echo self::icon( 'phone' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><span>درخواست مشاوره</span></button>
 					</div>
 					<p class="uf-message" id="uf-message" role="status"></p>
 				</aside>
 			</div>
+			<div class="uf-modal" id="uf-modal" hidden>
+				<div class="uf-modal-card" role="dialog" aria-modal="true" aria-labelledby="uf-modal-title">
+					<button type="button" class="uf-modal-close" data-action="close-modal">بستن</button>
+					<div class="uf-modal-body" id="uf-modal-body"></div>
+				</div>
+			</div>
 		</div>
 		<?php
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Small line icon for an action button.
+	 */
+	private static function icon( string $name ): string {
+		$paths = array(
+			'doc'   => '<path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
+			'print' => '<path d="M7 8V4h10v4"/><path d="M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="6" rx="1"/>',
+			'phone' => '<path d="M8 3h3l1 4-2 1a12 12 0 0 0 6 6l1-2 4 1v3a2 2 0 0 1-2 2A16 16 0 0 1 4 7a2 2 0 0 1 2-2z"/>',
+		);
+
+		$path = $paths[ $name ] ?? '';
+
+		return '<svg class="uf-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">' . $path . '</svg>';
 	}
 
 	/**

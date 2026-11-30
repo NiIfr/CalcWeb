@@ -124,21 +124,41 @@ final class Quotes {
 			'number'         => $order['public_number'],
 			'status'         => $order['status'],
 			'status_label'   => Documents::status( (string) $order['status'] ),
-			'pricing'        => array(
-				'lines'                 => $pricing['lines'] ?? array(),
-				'total_usd'             => $pricing['total_usd'] ?? 0,
-				'total_toman'           => $pricing['total_toman'] ?? 0,
-				'deposit_toman'         => $pricing['deposit_toman'] ?? 0,
-				'balance_after_deposit' => $pricing['balance_after_deposit'] ?? 0,
-				'rate'                  => $pricing['rate'] ?? 0,
-				'rate_source'           => $pricing['rate_source'] ?? '',
-				'rate_at'               => $pricing['rate_at'] ?? '',
-				'paid_toman'            => $pricing['paid_toman'] ?? 0,
-				'remaining_toman'       => $pricing['remaining_toman'] ?? ( $pricing['total_toman'] ?? 0 ),
-				'transaction_id'        => $pricing['transaction_id'] ?? '',
-			),
+			'pricing'        => self::publicPricing( $pricing ),
 			'invoice_url'    => self::fileUrl( 'invoice', (string) $order['token'] ),
 			'contract_url'   => in_array( $order['status'], array( 'paid', 'deposit' ), true ) ? self::fileUrl( 'contract', (string) $order['token'] ) : '',
+		);
+	}
+
+	/**
+	 * Pricing the browser may show. Dollar amounts stay in the stored order.
+	 *
+	 * @param array<string,mixed> $pricing Stored pricing.
+	 * @return array<string,mixed>
+	 */
+	public static function publicPricing( array $pricing ): array {
+		$lines = array();
+
+		foreach ( $pricing['lines'] ?? array() as $line ) {
+			if ( ! is_array( $line ) ) {
+				continue;
+			}
+			$lines[] = array(
+				'label' => (string) ( $line['label'] ?? '' ),
+				'toman' => (int) ( $line['toman'] ?? 0 ),
+			);
+		}
+
+		$total = (int) ( $pricing['total_toman'] ?? 0 );
+
+		return array(
+			'lines'                 => $lines,
+			'total_toman'           => $total,
+			'deposit_toman'         => (int) ( $pricing['deposit_toman'] ?? 0 ),
+			'balance_after_deposit' => (int) ( $pricing['balance_after_deposit'] ?? 0 ),
+			'paid_toman'            => (int) ( $pricing['paid_toman'] ?? 0 ),
+			'remaining_toman'       => (int) ( $pricing['remaining_toman'] ?? $total ),
+			'transaction_id'        => (string) ( $pricing['transaction_id'] ?? '' ),
 		);
 	}
 

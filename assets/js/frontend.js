@@ -135,7 +135,6 @@
 
 	function paint() {
 		var lines = document.getElementById( 'uf-lines' );
-		var rate = document.getElementById( 'uf-rate' );
 		var total = document.getElementById( 'uf-total' );
 		var deposit = document.getElementById( 'uf-deposit' );
 		lines.innerHTML = '';
@@ -146,10 +145,8 @@
 			item.children[ 1 ].textContent = money( line.toman ) + ' تومان';
 			lines.appendChild( item );
 		} );
-		var source = pricing.rate_source === 'navasan' ? 'ناوسان' : ( pricing.rate_source === 'manual' ? 'دستی' : 'آخرین نرخ' );
-		rate.textContent = pricing.rate > 0 ? 'هر دلار ' + money( pricing.rate ) + ' تومان، ' + source : 'نرخ دلار تنظیم نشده است.';
 		total.textContent = money( pricing.total_toman ) + ' تومان';
-		deposit.textContent = 'بیعانه: ' + money( pricing.deposit_toman ) + ' تومان، مانده بعد از بیعانه: ' + money( pricing.balance_after_deposit ) + ' تومان';
+		deposit.textContent = 'بیعانه رزرو: ' + money( pricing.deposit_toman ) + ' تومان، مانده: ' + money( pricing.balance_after_deposit ) + ' تومان';
 		root.querySelector( '[data-mode="full"]' ).hidden = ! config.gateways.zarinpal;
 		root.querySelector( '[data-mode="deposit"]' ).hidden = ! config.gateways.zarinpal;
 		root.querySelector( '[data-mode="digipay"]' ).hidden = ! config.gateways.digipay;
@@ -210,12 +207,34 @@
 		}
 	} );
 
+	function closeModal() {
+		var modal = document.getElementById( 'uf-modal' );
+		if ( modal ) {
+			modal.hidden = true;
+		}
+	}
+
+	function openModal( html ) {
+		var modal = document.getElementById( 'uf-modal' );
+		var body = document.getElementById( 'uf-modal-body' );
+		body.innerHTML = html || '';
+		modal.hidden = false;
+	}
+
 	root.addEventListener( 'click', function ( event ) {
+		if ( event.target === document.getElementById( 'uf-modal' ) ) {
+			closeModal();
+			return;
+		}
 		var button = event.target.closest( '[data-action]' );
 		if ( ! button ) {
 			return;
 		}
 		var action = button.getAttribute( 'data-action' );
+		if ( 'close-modal' === action ) {
+			closeModal();
+			return;
+		}
 		button.disabled = true;
 		var mode = ( root.querySelector( 'input[name="uf_mode"]:checked' ) || {} ).value || 'full';
 		var body = {
@@ -228,7 +247,7 @@
 		var path = 'quote' === action ? 'quote' : ( 'pay' === action ? 'checkout' : ( 'consult' === action ? 'consult' : 'preview' ) );
 		post( path, body ).then( function ( data ) {
 			if ( 'preview' === action ) {
-				document.getElementById( 'uf-preview' ).innerHTML = data.html || '';
+				openModal( data.html || '' );
 			} else if ( 'consult' === action ) {
 				say( data.sms_sent ? 'درخواست مشاوره ثبت شد.' : ( data.sms_error || 'درخواست ثبت شد.' ) );
 			} else if ( data.token ) {
@@ -266,6 +285,12 @@
 			say( error.message );
 		} );
 	}
+
+	document.addEventListener( 'keydown', function ( event ) {
+		if ( 'Escape' === event.key ) {
+			closeModal();
+		}
+	} );
 
 	applyVisibility();
 	paint();
