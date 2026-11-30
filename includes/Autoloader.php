@@ -1,16 +1,16 @@
 <?php
 /**
- * Class loader for the CalcWeb namespace.
+ * Class loader for the UltraFact namespace.
  *
- * @package CalcWeb
+ * @package UltraFact
  */
 
-namespace CalcWeb;
+namespace UltraFact;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Maps CalcWeb classes to files under includes/, admin/, and public/.
+ * Maps UltraFact classes onto includes/, admin/, and public/.
  */
 final class Autoloader {
 
@@ -22,11 +22,11 @@ final class Autoloader {
 	}
 
 	/**
-	 * Load a CalcWeb class.
+	 * Load one class.
 	 *
-	 * CalcWeb\Foo           -> includes/Foo.php
-	 * CalcWeb\Admin\Foo     -> admin/Foo.php
-	 * CalcWeb\Frontend\Foo  -> public/Foo.php
+	 * UltraFact\Foo            -> includes/Foo.php
+	 * UltraFact\Admin\Foo      -> admin/Foo.php
+	 * UltraFact\Frontend\Foo   -> public/Foo.php
 	 *
 	 * @param string $class Fully qualified class name.
 	 */
@@ -47,11 +47,11 @@ final class Autoloader {
 		$top   = array_shift( $parts );
 
 		if ( 'Admin' === $top ) {
-			$base = CALCWEB_PATH . 'admin/';
+			$base = ULTRAFACT_PATH . 'admin/';
 		} elseif ( 'Frontend' === $top ) {
-			$base = CALCWEB_PATH . 'public/';
+			$base = ULTRAFACT_PATH . 'public/';
 		} else {
-			$base  = CALCWEB_PATH . 'includes/';
+			$base  = ULTRAFACT_PATH . 'includes/';
 			$parts = array_merge( array( $top ), $parts );
 		}
 

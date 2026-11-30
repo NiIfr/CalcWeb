@@ -1,12 +1,245 @@
-.calcweb-admin__card {
-	max-width: 640px;
-	margin-top: 16px;
-	padding: 20px 24px;
-	background: #fff;
-	border: 1px solid #dcdcde;
-	border-radius: 4px;
+@font-face {
+	font-family: Vazirmatn;
+	src: url("../fonts/Vazirmatn-Regular.ttf") format("truetype");
+	font-weight: 400;
+	font-display: swap;
 }
 
-.calcweb-admin__card p:last-child {
-	margin-bottom: 0;
+@font-face {
+	font-family: Vazirmatn;
+	src: url("../fonts/Vazirmatn-Bold.ttf") format("truetype");
+	font-weight: 700;
+	font-display: swap;
+}
+
+.uf-admin {
+	--uf-purple: #6f6aa3;
+	--uf-deep: #515070;
+	--uf-orange: #ff8f70;
+	--uf-peach: #ffa781;
+	--uf-ink: #1d1d1f;
+	--uf-cream: #fff7f2;
+	--uf-line: #e7e1f2;
+	margin: 16px 16px 16px 0;
+	color: var(--uf-ink);
+	font-family: Vazirmatn, Tahoma, sans-serif;
+}
+
+.uf-admin-bar {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	margin-bottom: 16px;
+}
+
+.uf-admin-bar p {
+	margin: 0;
+	color: var(--uf-orange);
+	font-weight: 700;
+}
+
+.uf-admin-bar h1 {
+	margin: 0;
+	color: var(--uf-deep);
+	font-size: 28px;
+}
+
+.uf-mark {
+	width: 42px;
+	height: 42px;
+	border-radius: 14px;
+	background:
+		radial-gradient(circle at 30% 30%, var(--uf-peach), transparent 46%),
+		linear-gradient(145deg, var(--uf-purple), var(--uf-deep));
+}
+
+.uf-notice,
+.uf-panel,
+.uf-table {
+	background: #fff;
+	border: 1px solid var(--uf-line);
+	border-radius: 16px;
+}
+
+.uf-notice {
+	padding: 12px 16px;
+	background: var(--uf-cream);
+}
+
+.uf-panel {
+	padding: 18px;
+	margin: 16px 0;
+}
+
+.uf-stats {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.uf-stats article {
+	padding: 16px;
+	border-radius: 16px;
+	background: #fff;
+	border: 1px solid var(--uf-line);
+}
+
+.uf-stats span,
+.uf-stats small {
+	display: block;
+	color: var(--uf-deep);
+}
+
+.uf-stats strong {
+	display: block;
+	margin-top: 6px;
+	font-size: 24px;
+}
+
+.uf-code {
+	display: inline-block;
+	padding: 8px 12px;
+	border-radius: 10px;
+	background: var(--uf-cream);
+}
+
+.uf-button,
+.uf-admin button {
+	border: 0;
+	border-radius: 999px;
+	padding: 8px 16px;
+	background: var(--uf-orange);
+	color: #fff;
+	font-family: inherit;
+	cursor: pointer;
+}
+
+.uf-button-ghost,
+.uf-tests button {
+	background: var(--uf-deep);
+}
+
+.uf-table {
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: 12px;
+	overflow: hidden;
+}
+
+.uf-table th,
+.uf-table td {
+	padding: 10px 12px;
+	text-align: right;
+	border-bottom: 1px solid var(--uf-line);
+	vertical-align: top;
+}
+
+.uf-table th {
+	background: var(--uf-deep);
+	color: #fff;
+}
+
+.uf-form label,
+.uf-inspector label {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 10px 0;
+	font-weight: 700;
+}
+
+.uf-form input,
+.uf-form textarea,
+.uf-form select,
+.uf-inspector input,
+.uf-inspector textarea,
+.uf-inspector select {
+	font-family: inherit;
+	border: 1px solid var(--uf-line);
+	border-radius: 10px;
+	padding: 8px 10px;
+	font-weight: 400;
+}
+
+.uf-check {
+	flex-direction: row !important;
+	align-items: center;
+}
+
+.uf-inline,
+.uf-tests {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: end;
+}
+
+.uf-help {
+	color: #6b6575;
+	font-weight: 400;
+}
+
+.uf-builder {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr) 320px;
+	gap: 12px;
+	align-items: start;
+}
+
+.uf-col {
+	background: #fff;
+	border: 1px solid var(--uf-line);
+	border-radius: 16px;
+	padding: 12px;
+}
+
+.uf-col h2 {
+	margin: 0 0 10px;
+	color: var(--uf-deep);
+	font-size: 16px;
+}
+
+.uf-palette button,
+.uf-mini {
+	display: block;
+	width: 100%;
+	margin: 6px 0;
+	text-align: right;
+	background: var(--uf-cream);
+	color: var(--uf-deep);
+}
+
+.uf-card {
+	border: 1px solid var(--uf-line);
+	border-radius: 12px;
+	padding: 10px;
+	margin: 8px 0;
+	background: var(--uf-cream);
+}
+
+.uf-card.is-selected {
+	border-color: var(--uf-orange);
+}
+
+.uf-card header,
+.uf-row {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	align-items: center;
+}
+
+.uf-save {
+	margin-bottom: 12px;
+}
+
+.uf-message {
+	min-height: 1.4em;
+}
+
+@media (max-width: 1100px) {
+	.uf-stats,
+	.uf-builder {
+		grid-template-columns: 1fr;
+	}
 }

@@ -1,24 +1,24 @@
 <?php
 /**
- * Activation routines.
+ * Activation.
  *
- * @package CalcWeb
+ * @package UltraFact
  */
 
-namespace CalcWeb;
+namespace UltraFact;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Runs when the plugin is activated.
+ * Creates tables and the starter form.
  */
 final class Activator {
 
 	/**
-	 * Store the installed version and refresh rewrite rules.
+	 * Activation hook.
 	 */
 	public static function activate(): void {
-		update_option( 'calcweb_version', CALCWEB_VERSION, false );
+		Installer::install();
 		flush_rewrite_rules();
 	}
 }

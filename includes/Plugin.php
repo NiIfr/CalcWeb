@@ -2,20 +2,20 @@
 /**
  * Plugin bootstrap.
  *
- * @package CalcWeb
+ * @package UltraFact
  */
 
-namespace CalcWeb;
+namespace UltraFact;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Starts CalcWeb after WordPress has loaded the other plugins.
+ * Starts Ultra Fact after the other plugins have loaded.
  */
 final class Plugin {
 
 	/**
-	 * Boot the plugin once.
+	 * Boot once.
 	 */
 	public static function boot(): void {
 		static $booted = false;
@@ -26,23 +26,22 @@ final class Plugin {
 
 		$booted = true;
 
-		add_action( 'init', array( self::class, 'load_textdomain' ) );
+		add_action( 'init', array( self::class, 'loadTextdomain' ) );
+		Installer::maybe();
 
 		if ( is_admin() ) {
 			( new Admin\Menu() )->hooks();
 		}
 
-		( new Frontend\Assets() )->hooks();
+		( new Frontend\Shortcode() )->hooks();
+		( new Frontend\Callbacks() )->hooks();
+		( new Rest\Api() )->hooks();
 	}
 
 	/**
-	 * Load translations from the languages directory.
+	 * Load translations.
 	 */
-	public static function load_textdomain(): void {
-		load_plugin_textdomain(
-			'calcweb',
-			false,
-			dirname( CALCWEB_BASENAME ) . '/languages'
-		);
+	public static function loadTextdomain(): void {
+		load_plugin_textdomain( 'ultrafact', false, dirname( ULTRAFACT_BASENAME ) . '/languages' );
 	}
 }

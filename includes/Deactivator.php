@@ -1,23 +1,21 @@
 <?php
 /**
- * Deactivation routines.
+ * Deactivation.
  *
- * @package CalcWeb
+ * @package UltraFact
  */
 
-namespace CalcWeb;
+namespace UltraFact;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Runs when the plugin is deactivated.
- *
- * Stored options stay in place. They are removed only from uninstall.php.
+ * Deactivation keeps data. Uninstall removes it.
  */
 final class Deactivator {
 
 	/**
-	 * Refresh rewrite rules left behind by the plugin.
+	 * Refresh rewrite rules left by the plugin.
 	 */
 	public static function deactivate(): void {
 		flush_rewrite_rules();
