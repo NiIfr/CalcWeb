@@ -1,0 +1,19 @@
+{
+  "name": "weblabs/ultrafact",
+  "description": "Ultra Fact invoice and quote plugin",
+  "require": {
+    "php": ">=8.0",
+    "mpdf/mpdf": "8.2.5"
+  },
+  "config": {
+    "sort-packages": true,
+    "platform": {
+      "php": "8.0.30"
+    }
+  },
+  "scripts": {
+    "prune-fonts": "php -r \"foreach (glob('vendor/mpdf/mpdf/ttfonts/*') as \\$f) { if (!preg_match('/DejaVu/', basename(\\$f))) { @unlink(\\$f); } }\"",
+    "post-install-cmd": ["@prune-fonts"],
+    "post-update-cmd": ["@prune-fonts"]
+  }
+}
