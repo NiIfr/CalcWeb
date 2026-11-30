@@ -1,0 +1,12 @@
+.calcweb-admin__card {
+	max-width: 640px;
+	margin-top: 16px;
+	padding: 20px 24px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+}
+
+.calcweb-admin__card p:last-child {
+	margin-bottom: 0;
+}
