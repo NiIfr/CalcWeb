@@ -21,6 +21,8 @@ final class Jalali {
 	 */
 	public static function toJalali( int $gy, int $gm, int $gd ): array {
 		$g_d_m = array( 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 );
+		$gm    = max( 1, min( 12, $gm ) );
+		$gd    = max( 1, min( 31, $gd ) );
 		$gy2   = ( $gm > 2 ) ? ( $gy + 1 ) : $gy;
 		$days  = 355666 + ( 365 * $gy ) + (int) ( ( $gy2 + 3 ) / 4 ) - (int) ( ( $gy2 + 99 ) / 100 ) + (int) ( ( $gy2 + 399 ) / 400 ) + $gd + $g_d_m[ $gm - 1 ];
 		$jy    = -1595 + ( 33 * (int) ( $days / 12053 ) );
@@ -48,11 +50,18 @@ final class Jalali {
 	 * Format a timestamp as Y/m/d in the site timezone when WordPress is loaded.
 	 */
 	public static function format( int $timestamp ): string {
-		if ( function_exists( 'wp_date' ) ) {
-			$gy = (int) wp_date( 'Y', $timestamp );
-			$gm = (int) wp_date( 'n', $timestamp );
-			$gd = (int) wp_date( 'j', $timestamp );
-		} else {
+		if ( $timestamp < 0 ) {
+			$timestamp = time();
+		}
+
+		try {
+			$zone = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+			$date = ( new \DateTimeImmutable( '@' . $timestamp ) )->setTimezone( $zone );
+			$gy   = (int) $date->format( 'Y' );
+			$gm   = (int) $date->format( 'n' );
+			$gd   = (int) $date->format( 'j' );
+		} catch ( \Throwable $error ) {
+			unset( $error );
 			$gy = (int) gmdate( 'Y', $timestamp );
 			$gm = (int) gmdate( 'n', $timestamp );
 			$gd = (int) gmdate( 'j', $timestamp );

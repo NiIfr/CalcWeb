@@ -53,6 +53,18 @@ check( 0 === Money::toman( 10, 0 ), 'zero rate' );
 [ $jy, $jm, $jd ] = Jalali::toJalali( 2024, 3, 20 );
 check( 1403 === $jy && 1 === $jm && 1 === $jd, 'nowruz 1403' );
 
+$warned = false;
+set_error_handler(
+	static function () use ( &$warned ): bool {
+		$warned = true;
+		return true;
+	}
+);
+Jalali::toJalali( 2024, 0, 0 );
+restore_error_handler();
+check( ! $warned, 'a zero month does not warn' );
+check( '1403/01/01' === Jalali::format( gmmktime( 0, 0, 0, 3, 20, 2024 ) ), 'format nowruz without wp_date' );
+
 check( 165000.0 === Parser::navasan( array( 'usd_sell' => array( 'value' => '1650000' ) ) ), 'navasan rial' );
 check( 82000.0 === Parser::navasan( array( 'usd_sell' => array( 'value' => '82000' ) ) ), 'navasan toman' );
 check( null === Parser::navasan( array() ), 'navasan empty' );

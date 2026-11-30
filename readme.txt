@@ -3,7 +3,7 @@ Contributors: weblabs
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,6 +20,9 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 3. شورت‌کد `[ultrafact id="1"]` را در یک برگه بگذار.
 
 == Changelog ==
+
+= 1.1.1 =
+* پیش‌فاکتور دوباره به‌صورت PDF باز می‌شود. هشدار تاریخ شمسی دیگر داخل فایل چاپ نمی‌شود.
 
 = 1.1.0 =
 * مشتری دلار نمی‌بیند. قیمت هر دلار را در پیشخوان وارد می‌کنی.

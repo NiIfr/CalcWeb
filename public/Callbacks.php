@@ -58,9 +58,12 @@ final class Callbacks {
 			wp_die( esc_html__( 'فایل پیدا نشد.', 'ultrafact' ), '', array( 'response' => 404 ) );
 		}
 
+		ob_start();
+
 		try {
 			if ( 'contract' === $kind ) {
 				if ( ! in_array( $order['status'], array( 'paid', 'deposit' ), true ) ) {
+					$this->discardBuffers();
 					wp_die( esc_html__( 'قرارداد بعد از تأیید پرداخت ساخته می‌شود.', 'ultrafact' ), '', array( 'response' => 403 ) );
 				}
 				$binary = Agreement::binary( $order );
@@ -70,15 +73,32 @@ final class Callbacks {
 				$name   = 'ultrafact-invoice-' . $order['public_number'] . '.pdf';
 			}
 		} catch ( \Throwable $error ) {
+			$this->discardBuffers();
 			wp_die( esc_html( $error->getMessage() ), '', array( 'response' => 500 ) );
+		}
+
+		$this->discardBuffers();
+
+		$name = preg_replace( '/[^A-Za-z0-9._-]/', '', $name );
+		if ( ! is_string( $name ) || '' === $name ) {
+			$name = 'ultrafact.pdf';
 		}
 
 		nocache_headers();
 		header( 'Content-Type: application/pdf' );
-		header( 'Content-Disposition: attachment; filename="' . rawurlencode( $name ) . '"' );
+		header( 'Content-Disposition: inline; filename="' . $name . '"' );
 		header( 'Content-Length: ' . strlen( $binary ) );
 		echo $binary; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- binary PDF.
 		exit;
+	}
+
+	/**
+	 * Drop anything printed while the PDF was built, including PHP warnings.
+	 */
+	private function discardBuffers(): void {
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
 	}
 
 	/**
