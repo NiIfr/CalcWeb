@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	/**
 	 * Install when the stored schema version is older.
@@ -142,7 +142,66 @@ final class Installer {
 			}
 		}
 
+		self::hideDollarFromCustomers();
 		self::directories();
+	}
+
+	/**
+	 * Remove dollar wording already stored on customer-facing text.
+	 */
+	private static function hideDollarFromCustomers(): void {
+		$settings = get_option( Options::KEY );
+		$old_note = 'این برگ تا تاریخ اعتبار، فقط برای همین اقلام و همین نرخ دلار معتبر است.';
+		$new_note = 'این برگ تا تاریخ اعتبار، فقط برای همین اقلام و همین مبلغ معتبر است.';
+
+		if ( is_array( $settings ) && isset( $settings['invoice_notes'] ) && str_contains( (string) $settings['invoice_notes'], $old_note ) ) {
+			$settings['invoice_notes'] = str_replace( $old_note, $new_note, (string) $settings['invoice_notes'] );
+			update_option( Options::KEY, $settings, false );
+		}
+
+		$old_total = 'مبلغ کل: {total_toman} تومان (معادل {total_usd} دلار با نرخ {rate} تومان در تاریخ {date}).';
+		$new_total = 'مبلغ کل سفارش {total_toman} تومان است.';
+
+		foreach ( Store::contracts() as $contract ) {
+			$body  = (string) $contract['body'];
+			$clean = str_replace( $old_total, $new_total, $body );
+			if ( $clean === $body ) {
+				continue;
+			}
+			Store::saveContract(
+				(int) $contract['id'],
+				(string) $contract['title'],
+				$clean,
+				is_array( $contract['rules'] ) ? $contract['rules'] : array(),
+				! empty( $contract['is_default'] )
+			);
+		}
+
+		$old_help = 'قیمت پایه هر نوع سایت به دلار است و در فرم به تومان دیده می‌شود.';
+		foreach ( Store::forms() as $form ) {
+			$schema  = is_array( $form['schema'] ) ? $form['schema'] : array();
+			$changed = false;
+			foreach ( $schema['sections'] ?? array() as $section_index => $section ) {
+				if ( ! is_array( $section ) ) {
+					continue;
+				}
+				foreach ( $section['fields'] ?? array() as $field_index => $field ) {
+					if ( is_array( $field ) && ( $field['help'] ?? '' ) === $old_help ) {
+						$schema['sections'][ $section_index ]['fields'][ $field_index ]['help'] = '';
+						$changed = true;
+					}
+				}
+			}
+			if ( $changed ) {
+				Store::saveForm(
+					(int) $form['id'],
+					(string) $form['title'],
+					(string) $form['status'],
+					$schema,
+					is_array( $form['settings'] ) ? $form['settings'] : array()
+				);
+			}
+		}
 	}
 
 	/**

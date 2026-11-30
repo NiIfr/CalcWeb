@@ -102,7 +102,7 @@ final class Defaults {
 								'type'        => 'select',
 								'label'       => 'نوع سایت',
 								'placeholder' => '',
-								'help'        => 'قیمت پایه هر نوع سایت به دلار است و در فرم به تومان دیده می‌شود.',
+								'help'        => '',
 								'required'    => true,
 								'role'        => '',
 								'price_usd'   => 0,
@@ -175,12 +175,13 @@ final class Defaults {
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function contracts(): array {
-		$shared = '<p>این قرارداد بین وبلبز و {customer_name} با شماره {phone} برای سفارش {invoice_number} بسته می‌شود.</p>'
+		$shared = '<p>این قرارداد بین وبلبز و {customer_name} با شماره {phone} برای سفارش {invoice_number} در تاریخ {date} بسته می‌شود.</p>'
 			. '<p>حوزه کاری: {business}</p>'
 			. '<p>{items_table}</p>'
-			. '<p>مبلغ کل: {total_toman} تومان (معادل {total_usd} دلار با نرخ {rate} تومان در تاریخ {date}).</p>'
+			. '<p>مبلغ کل سفارش {total_toman} تومان است.</p>'
 			. '<p>مبلغ تأییدشده پرداخت: {paid_toman} تومان. درگاه: {gateway}. شماره تراکنش: {transaction_id}.</p>'
-			. '<p>مانده: {remaining_toman} تومان.</p>';
+			. '<p>مانده: {remaining_toman} تومان.</p>'
+			. '<p>شرح خدمات همان اقلام انتخاب‌شده در فرم است. هر تغییری بیرون از این اقلام، پیش‌فاکتور جدا می‌خواهد. شروع کار پس از ثبت پرداخت انجام می‌شود.</p>';
 
 		return array(
 			array(
@@ -220,7 +221,7 @@ final class Defaults {
 	 * Default invoice notes.
 	 */
 	public static function notes(): string {
-		return "این برگ تا تاریخ اعتبار، فقط برای همین اقلام و همین نرخ دلار معتبر است.\nشروع کار پس از ثبت پرداخت بیعانه یا تأیید درگاه انجام می‌شود.\nقسط‌بندی پرداخت اقساطی را خود درگاه انجام می‌دهد و شماره تراکنش همان تأیید درگاه است.";
+		return "این برگ تا تاریخ اعتبار، فقط برای همین اقلام و همین مبلغ معتبر است.\nشروع کار پس از ثبت پرداخت بیعانه یا تأیید درگاه انجام می‌شود.\nقسط‌بندی پرداخت اقساطی را خود درگاه انجام می‌دهد و شماره تراکنش همان تأیید درگاه است.";
 	}
 
 	/**

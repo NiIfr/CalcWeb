@@ -32,7 +32,7 @@ final class Checkout {
 
 		$toman = Pricer::chargeToman( $mode, $order['pricing'] );
 		if ( $toman < 1000 ) {
-			return new \WP_Error( 'ultrafact_amount', 'مبلغ قابل پرداخت باید حداقل ۱۰۰۰ تومان باشد. نرخ دلار یا بیعانه را در تنظیمات بررسی کن.', array( 'status' => 400 ) );
+			return new \WP_Error( 'ultrafact_amount', 'مبلغ قابل پرداخت باید حداقل ۱۰۰۰ تومان باشد. قیمت پایه را در تنظیمات بررسی کن.', array( 'status' => 400 ) );
 		}
 
 		$payment_id = Store::insertPayment(

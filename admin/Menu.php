@@ -167,6 +167,8 @@ final class Menu {
 			echo '<h2>' . esc_html( (string) $order['public_number'] ) . ' — ' . esc_html( Documents::status( (string) $order['status'] ) ) . '</h2>';
 			echo '<p>' . esc_html( (string) ( $order['customer']['name'] ?? '' ) ) . ' — ' . esc_html( (string) ( $order['customer']['phone'] ?? '' ) ) . '</p>';
 			echo '<p>مبلغ کل: ' . esc_html( number_format( (int) ( $order['pricing']['total_toman'] ?? 0 ) ) ) . ' تومان</p>';
+			echo '<p>معادل دلاری، فقط پیشخوان: ' . esc_html( (string) ( $order['pricing']['total_usd'] ?? 0 ) ) . ' دلار، هر دلار '
+				. esc_html( number_format( (float) ( $order['pricing']['rate'] ?? 0 ) ) ) . ' تومان</p>';
 			if ( ! empty( $order['pricing']['transaction_id'] ) ) {
 				echo '<p>تراکنش: ' . esc_html( (string) $order['pricing']['transaction_id'] ) . '</p>';
 			}
@@ -239,7 +241,7 @@ final class Menu {
 			<label>متن قرارداد
 				<textarea name="body" rows="16"><?php echo esc_textarea( (string) $contract['body'] ); ?></textarea>
 			</label>
-			<p class="uf-help">جای‌خالی‌ها: {customer_name} {phone} {business} {items_table} {total_toman} {total_usd} {paid_toman} {remaining_toman} {transaction_id} {gateway} {date} {invoice_number} {rate}</p>
+			<p class="uf-help">جای‌خالی‌ها: {customer_name} {phone} {business} {items_table} {total_toman} {paid_toman} {remaining_toman} {transaction_id} {gateway} {date} {invoice_number}. مشتری این متن کامل را قبل از پرداخت نمی‌بیند؛ برای او خلاصه باز می‌شود. بند رزرو و بیعانه و جای امضا به قرارداد نهایی اضافه می‌شود. مبلغ دلار در برگ مشتری چاپ نمی‌شود.</p>
 			<button class="uf-button" type="submit">ذخیره</button>
 		</form>
 		<?php
@@ -272,10 +274,10 @@ final class Menu {
 			<?php wp_nonce_field( 'ultrafact_save_settings' ); ?>
 			<input type="hidden" name="action" value="ultrafact_save_settings">
 			<section class="uf-panel">
-				<h2>نرخ دلار</h2>
-				<label>نرخ دستی، تومان برای هر دلار<input type="number" min="0" step="1" name="manual_rate" value="<?php echo esc_attr( (string) $settings['manual_rate'] ); ?>"></label>
-				<label>کلید API ناوسان<input name="navasan_api_key" value="<?php echo esc_attr( (string) $settings['navasan_api_key'] ); ?>"></label>
-				<p class="uf-help">اگر کلید باشد، نرخ فروش دلار آزاد از ناوسان خوانده می‌شود و ۳۰ دقیقه می‌ماند. اگر قطع باشد، آخرین نرخ و بعد نرخ دستی استفاده می‌شود.</p>
+				<h2>قیمت هر دلار</h2>
+				<label>تومان برای هر دلار<input type="number" min="0" step="1" name="manual_rate" value="<?php echo esc_attr( (string) $settings['manual_rate'] ); ?>" placeholder="290000"></label>
+				<label>کلید API ناوسان، اختیاری<input name="navasan_api_key" value="<?php echo esc_attr( (string) $settings['navasan_api_key'] ); ?>"></label>
+				<p class="uf-help">این عدد را خودت وارد می‌کنی. مثلاً اگر دلار ۲۹۰ هزار تومان است، ۲۹۰۰۰۰ بنویس. قیمت دلاری هر گزینه در فرم‌ساز با همین عدد به تومان تبدیل می‌شود و مشتری فقط تومان را می‌بیند. اگر این خانه را خالی بگذاری و کلید ناوسان داشته باشی، نرخ از ناوسان خوانده می‌شود.</p>
 			</section>
 			<section class="uf-panel">
 				<h2>فاکتور</h2>

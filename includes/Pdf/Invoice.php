@@ -51,7 +51,7 @@ final class Invoice {
 
 		foreach ( preg_split( '/\r\n|\r|\n/', (string) $settings['invoice_notes'] ) as $line ) {
 			$line = trim( (string) $line );
-			if ( '' !== $line ) {
+			if ( '' !== $line && ! str_contains( $line, 'دلار' ) ) {
 				$notes .= '<li>' . esc_html( $line ) . '</li>';
 			}
 		}
@@ -106,17 +106,17 @@ final class Invoice {
 				</tr>
 				<tr>
 					<td>حوزه کاری: <?php echo esc_html( (string) ( $customer['business'] ?? '' ) ); ?></td>
-					<td>نرخ دلار: <?php echo esc_html( Digits::fa( Money::amount( (int) round( (float) ( $pricing['rate'] ?? 0 ) ) ) ) ); ?> تومان</td>
+					<td></td>
 				</tr>
 			</table>
 			<?php echo Contracts::itemsTable( $pricing ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- cells are escaped in itemsTable. ?>
 			<table>
-				<tr class="total"><td>مبلغ کل</td><td><?php echo esc_html( Digits::fa( Money::usd( (float) ( $pricing['total_usd'] ?? 0 ) ) ) ); ?> دلار</td><td><?php echo esc_html( Digits::fa( Money::amount( (int) ( $pricing['total_toman'] ?? 0 ) ) ) ); ?> تومان</td></tr>
-				<tr><td>روش پرداخت</td><td colspan="2"><?php echo esc_html( (string) ( $pricing['mode_label'] ?? Documents::mode( (string) ( $order['payment_mode'] ?? '' ) ) ) ); ?></td></tr>
-				<tr><td>درگاه</td><td colspan="2"><?php echo esc_html( (string) ( $pricing['gateway_label'] ?? '—' ) ); ?></td></tr>
-				<tr><td>مبلغ تأییدشده</td><td colspan="2"><?php echo esc_html( $paid > 0 ? Digits::fa( Money::amount( $paid ) ) . ' تومان' : 'هنوز تأیید نشده' ); ?></td></tr>
-				<tr><td>مانده</td><td colspan="2"><?php echo esc_html( Digits::fa( Money::amount( max( 0, $remain ) ) ) ); ?> تومان</td></tr>
-				<tr><td>شماره تراکنش</td><td colspan="2"><?php echo esc_html( '' !== $tx ? $tx : '—' ); ?></td></tr>
+				<tr class="total"><td>مبلغ کل</td><td><?php echo esc_html( Digits::fa( Money::amount( (int) ( $pricing['total_toman'] ?? 0 ) ) ) ); ?> تومان</td></tr>
+				<tr><td>روش پرداخت</td><td><?php echo esc_html( (string) ( $pricing['mode_label'] ?? Documents::mode( (string) ( $order['payment_mode'] ?? '' ) ) ) ); ?></td></tr>
+				<tr><td>درگاه</td><td><?php echo esc_html( (string) ( $pricing['gateway_label'] ?? '—' ) ); ?></td></tr>
+				<tr><td>مبلغ تأییدشده</td><td><?php echo esc_html( $paid > 0 ? Digits::fa( Money::amount( $paid ) ) . ' تومان' : 'هنوز تأیید نشده' ); ?></td></tr>
+				<tr><td>مانده</td><td><?php echo esc_html( Digits::fa( Money::amount( max( 0, $remain ) ) ) ); ?> تومان</td></tr>
+				<tr><td>شماره تراکنش</td><td><?php echo esc_html( '' !== $tx ? $tx : '—' ); ?></td></tr>
 			</table>
 			<?php echo $installment; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
 			<?php if ( '' !== $notes ) : ?>

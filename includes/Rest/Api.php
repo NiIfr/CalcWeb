@@ -131,7 +131,7 @@ final class Api {
 
 		return rest_ensure_response(
 			array(
-				'pricing'  => $prepared['pricing'],
+				'pricing'  => Quotes::publicPricing( $prepared['pricing'] ),
 				'gateways' => array(
 					'zarinpal' => Options::gatewayReady( 'zarinpal' ),
 					'snapp'    => $snapp,
@@ -285,6 +285,7 @@ final class Api {
 			'public_number' => 'پیش‌نمایش',
 			'created_at'    => current_time( 'mysql' ),
 			'status'        => 'quote',
+			'payment_mode'  => sanitize_key( (string) $request->get_param( 'mode' ) ),
 			'answers'       => $prepared['answers'],
 			'customer'      => $prepared['customer'],
 			'pricing'       => $prepared['pricing'],
@@ -414,7 +415,7 @@ final class Api {
 	 */
 	private function requireRate( array $prepared ) {
 		if ( (float) ( $prepared['pricing']['rate'] ?? 0 ) <= 0 ) {
-			return new \WP_Error( 'ultrafact_rate', 'نرخ دلار تنظیم نشده است.', array( 'status' => 400 ) );
+			return new \WP_Error( 'ultrafact_rate', 'قیمت‌ها هنوز تنظیم نشده‌اند.', array( 'status' => 400 ) );
 		}
 		return true;
 	}

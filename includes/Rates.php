@@ -22,13 +22,23 @@ final class Rates {
 	 * @return array{toman:float,source:string,at:string}
 	 */
 	public static function current(): array {
+		$settings = Options::all();
+		$manual   = (float) $settings['manual_rate'];
+
+		if ( $manual > 0 ) {
+			return array(
+				'toman'  => $manual,
+				'source' => 'manual',
+				'at'     => current_time( 'mysql' ),
+			);
+		}
+
 		$cached = get_transient( 'ultrafact_rate' );
 		if ( is_array( $cached ) && ! empty( $cached['toman'] ) ) {
 			return $cached;
 		}
 
-		$settings = Options::all();
-		$key      = trim( (string) $settings['navasan_api_key'] );
+		$key = trim( (string) $settings['navasan_api_key'] );
 
 		if ( '' !== $key ) {
 			$fresh = self::navasan( $key );
