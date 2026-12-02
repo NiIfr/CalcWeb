@@ -120,8 +120,9 @@ final class Store {
 
 	/**
 	 * @param array<string,mixed> $data Column values. JSON keys may be arrays.
+	 * @return int|false Rows changed, or false when the statement fails.
 	 */
-	public static function updateOrder( int $id, array $data ): void {
+	public static function updateOrder( int $id, array $data ) {
 		global $wpdb;
 
 		$row = array( 'updated_at' => self::now() );
@@ -139,7 +140,7 @@ final class Store {
 			}
 		}
 
-		$wpdb->update( self::table( 'orders' ), $row, array( 'id' => $id ) );
+		return $wpdb->update( self::table( 'orders' ), $row, array( 'id' => $id ) );
 	}
 
 	/**
@@ -209,8 +210,9 @@ final class Store {
 
 	/**
 	 * @param array<string,mixed> $data Payment values.
+	 * @return int|false Rows changed, or false when the statement fails.
 	 */
-	public static function updatePayment( int $id, array $data ): void {
+	public static function updatePayment( int $id, array $data ) {
 		global $wpdb;
 		$row = array( 'updated_at' => self::now() );
 		foreach ( array( 'authority', 'ref_id', 'status', 'gateway', 'mode' ) as $key ) {
@@ -226,7 +228,7 @@ final class Store {
 		if ( array_key_exists( 'raw', $data ) ) {
 			$row['raw_json'] = wp_json_encode( $data['raw'] );
 		}
-		$wpdb->update( self::table( 'payments' ), $row, array( 'id' => $id ) );
+		return $wpdb->update( self::table( 'payments' ), $row, array( 'id' => $id ) );
 	}
 
 	/**
@@ -259,10 +261,10 @@ final class Store {
 	public static function claimPayment( int $id ): bool {
 		global $wpdb;
 
-		$now   = self::now();
-		$zone  = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
-		$stale = ( new \DateTimeImmutable( '@' . ( time() - 90 ) ) )->setTimezone( $zone )->format( 'Y-m-d H:i:s' );
-		$wpdb->query(
+		$now     = self::now();
+		$zone    = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+		$stale   = ( new \DateTimeImmutable( '@' . ( time() - 90 ) ) )->setTimezone( $zone )->format( 'Y-m-d H:i:s' );
+		$updated = $wpdb->query(
 			$wpdb->prepare(
 				'UPDATE ' . self::table( 'payments' ) . " SET status = 'verifying', updated_at = %s WHERE id = %d AND ( status IN ('pending','failed','review') OR ( status = 'verifying' AND updated_at < %s ) )",
 				$now,
@@ -271,7 +273,7 @@ final class Store {
 			)
 		);
 
-		return 1 === (int) $wpdb->rows_affected;
+		return DbTransaction::oneRow( $updated );
 	}
 
 	/**
@@ -279,27 +281,39 @@ final class Store {
 	 *
 	 * @param array<int,array<string,mixed>> $payment_patches Patches keyed by payment id.
 	 * @param array<string,mixed>|null       $order_patch Order columns, or null to leave the order.
+	 * @return bool False when any statement fails and the transaction is rolled back.
 	 */
-	public static function commitSettlement( array $payment_patches, int $order_id, ?array $order_patch ): void {
+	public static function commitSettlement( array $payment_patches, int $order_id, ?array $order_patch ): bool {
 		global $wpdb;
 
-		$wpdb->last_error = '';
-		$wpdb->query( 'START TRANSACTION' );
+		$steps = array();
 		foreach ( $payment_patches as $id => $patch ) {
-			if ( is_array( $patch ) ) {
-				self::updatePayment( (int) $id, $patch );
+			if ( ! is_array( $patch ) ) {
+				continue;
 			}
+			$payment_id = (int) $id;
+			$steps[]    = static function () use ( $payment_id, $patch ) {
+				return DbTransaction::oneRow( self::updatePayment( $payment_id, $patch ) );
+			};
 		}
 		if ( $order_id > 0 && is_array( $order_patch ) ) {
-			self::updateOrder( $order_id, $order_patch );
+			$steps[] = static function () use ( $order_id, $order_patch ) {
+				return DbTransaction::oneRow( self::updateOrder( $order_id, $order_patch ) );
+			};
 		}
 
-		if ( '' !== (string) $wpdb->last_error ) {
-			$wpdb->query( 'ROLLBACK' );
-			return;
-		}
-
-		$wpdb->query( 'COMMIT' );
+		return DbTransaction::run(
+			static function () use ( $wpdb ) {
+				return $wpdb->query( 'START TRANSACTION' );
+			},
+			$steps,
+			static function () use ( $wpdb ) {
+				return $wpdb->query( 'COMMIT' );
+			},
+			static function () use ( $wpdb ) {
+				return $wpdb->query( 'ROLLBACK' );
+			}
+		);
 	}
 
 	/**

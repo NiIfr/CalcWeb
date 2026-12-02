@@ -3,7 +3,7 @@ Contributors: weblabs
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,6 +20,9 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 3. شورت‌کد `[ultrafact id="1"]` را در یک برگه بگذار.
 
 == Changelog ==
+
+= 1.2.1 =
+* اگر یکی از دستورهای ثبت پرداخت خطا بدهد، همان‌جا تراکنش برمی‌گردد و بقیه نوشته نمی‌شود.
 
 = 1.2.0 =
 * بازگشت هر درگاه به همان تلاش پرداخت وصل می‌شود و نتیجهٔ تکراری وضعیت موفق را برنمی‌گرداند.
