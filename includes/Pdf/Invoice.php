@@ -13,6 +13,7 @@ use UltraFact\Documents;
 use UltraFact\Jalali;
 use UltraFact\Money;
 use UltraFact\Options;
+use UltraFact\Store;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -27,7 +28,8 @@ final class Invoice {
 	 * @param array<string,mixed> $order Order.
 	 */
 	public static function binary( array $order ): string {
-		return Engine::binary( self::html( $order ), Documents::watermark( (string) $order['status'] ), self::tempDir() );
+		$state = Documents::presentState( $order, Store::paymentsForOrder( (int) ( $order['id'] ?? 0 ) ) );
+		return Engine::binary( self::html( $order ), Documents::watermark( $state['status'] ), self::tempDir() );
 	}
 
 	/**
@@ -37,7 +39,9 @@ final class Invoice {
 	 */
 	public static function html( array $order ): string {
 		$settings = Options::all();
-		$pricing  = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
+		$state    = Documents::presentState( $order, Store::paymentsForOrder( (int) ( $order['id'] ?? 0 ) ) );
+		$pricing  = $state['pricing'];
+		$status   = $state['status'];
 		$customer = is_array( $order['customer'] ?? null ) ? $order['customer'] : array();
 		$created  = strtotime( (string) ( $order['created_at'] ?? '' ) ) ?: time();
 		$days     = max( 1, (int) $settings['validity_days'] );
@@ -61,7 +65,7 @@ final class Invoice {
 			$installment = '<p class="note">' . esc_html( (string) $pricing['installment_note'] ) . '</p>';
 		}
 
-		$title = in_array( $order['status'], array( 'paid', 'deposit' ), true ) ? 'فاکتور' : 'پیش‌فاکتور';
+		$title = in_array( $status, array( 'paid', 'deposit' ), true ) ? 'فاکتور' : 'پیش‌فاکتور';
 
 		ob_start();
 		?>

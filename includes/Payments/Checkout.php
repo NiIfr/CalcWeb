@@ -7,8 +7,6 @@
 
 namespace UltraFact\Payments;
 
-use UltraFact\Documents;
-use UltraFact\Pricer;
 use UltraFact\Store;
 
 defined( 'ABSPATH' ) || exit;
@@ -20,6 +18,7 @@ final class Checkout {
 
 	/**
 	 * Create a pending payment and return the gateway URL.
+	 * The charged amount comes from the stored order price.
 	 *
 	 * @param array<string,mixed> $order Order.
 	 * @return array{redirect:string}|\WP_Error
@@ -30,8 +29,9 @@ final class Checkout {
 			return new \WP_Error( 'ultrafact_mode', 'روش پرداخت شناخته نیست.', array( 'status' => 400 ) );
 		}
 
-		$toman = Pricer::chargeToman( $mode, $order['pricing'] );
-		if ( $toman < 1000 ) {
+		$pricing = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
+		$amounts = GatewayAmount::fromOrder( $gateway, $mode, $pricing );
+		if ( $amounts['toman'] < 1000 ) {
 			return new \WP_Error( 'ultrafact_amount', 'مبلغ قابل پرداخت باید حداقل ۱۰۰۰ تومان باشد. قیمت پایه را در تنظیمات بررسی کن.', array( 'status' => 400 ) );
 		}
 
@@ -40,8 +40,8 @@ final class Checkout {
 				'order_id'     => $order['id'],
 				'gateway'      => $gateway,
 				'mode'         => $mode,
-				'amount_toman' => $toman,
-				'amount_rial'  => $toman * 10,
+				'amount_toman' => $amounts['toman'],
+				'amount_rial'  => $amounts['rial'],
 				'status'       => 'pending',
 			)
 		);
@@ -50,11 +50,11 @@ final class Checkout {
 			'id'           => $payment_id,
 			'order_id'     => $order['id'],
 			'authority'    => '',
-			'amount_toman' => $toman,
-			'amount_rial'  => $toman * 10,
+			'amount_toman' => $amounts['toman'],
+			'amount_rial'  => $amounts['rial'],
 		);
-		$callback = self::callbackUrl( $gateway, (string) $order['token'] );
-		$result   = self::request( $gateway, $order, $payment, $toman, $callback );
+		$callback = self::callbackUrl( $gateway, (string) $order['token'], $payment_id );
+		$result   = self::request( $gateway, $order, $payment, $amounts['charge'], $callback );
 
 		Store::updatePayment(
 			$payment_id,
@@ -66,23 +66,28 @@ final class Checkout {
 		);
 
 		if ( ! $result['ok'] ) {
-			Store::updateOrder( (int) $order['id'], array( 'status' => 'failed', 'payment_mode' => $mode ) );
+			if ( ! in_array( (string) $order['status'], array( 'paid', 'deposit' ), true ) ) {
+				Store::updateOrder( (int) $order['id'], array( 'status' => 'failed', 'payment_mode' => $mode ) );
+			}
 			return new \WP_Error( 'ultrafact_gateway', $result['message'], array( 'status' => 502 ) );
 		}
 
-		Store::updateOrder(
-			(int) $order['id'],
-			array(
-				'status'       => 'pending',
-				'payment_mode' => $mode,
-			)
-		);
+		if ( ! in_array( (string) $order['status'], array( 'paid', 'deposit' ), true ) ) {
+			Store::updateOrder(
+				(int) $order['id'],
+				array(
+					'status'       => 'pending',
+					'payment_mode' => $mode,
+				)
+			);
+		}
 
 		return array( 'redirect' => $result['redirect'] );
 	}
 
 	/**
 	 * Browser or server return from a gateway.
+	 * The result is applied to the matching attempt, and a repeated return does not undo a confirmation.
 	 */
 	public static function returned( string $gateway, string $token ): void {
 		$order = Store::orderByToken( $token );
@@ -90,43 +95,52 @@ final class Checkout {
 			wp_die( esc_html__( 'سفارش پیدا نشد.', 'ultrafact' ), 404 );
 		}
 
-		$payment = Store::latestPayment( (int) $order['id'] );
-		if ( ! $payment || $payment['gateway'] !== $gateway ) {
+		$callback = self::callbackFromRequest( $gateway );
+		$payments = Store::paymentsForOrder( (int) $order['id'] );
+		$match    = ReturnMatcher::match( $order, $payments, $callback );
+
+		if ( ! $match['confident'] || ! is_array( $match['payment'] ) ) {
+			self::commit( $order, $payments, Settlement::apply( $order, $payments, $callback, self::ambiguous( 'بازگشت درگاه به تراکنش مشخصی وصل نشد.' ) ) );
 			self::redirect( $token );
 		}
 
-		if ( 'verified' === $payment['status'] ) {
+		$payment = $match['payment'];
+		if ( 'verified' === (string) $payment['status'] ) {
+			self::commit( $order, $payments, Settlement::apply( $order, $payments, $callback, null ) );
 			self::redirect( $token );
 		}
 
-		$lock = 'ultrafact_lock_' . (int) $payment['id'];
-		if ( get_transient( $lock ) ) {
+		if ( ! Store::claimPayment( (int) $payment['id'] ) ) {
+			$payment  = Store::findPayment( (int) $payment['id'] ) ?? $payment;
+			$payments = Store::paymentsForOrder( (int) $order['id'] );
+			$order    = Store::orderByToken( $token ) ?? $order;
+			if ( 'verified' === (string) $payment['status'] ) {
+				self::commit( $order, $payments, Settlement::apply( $order, $payments, $callback, null ) );
+			}
 			self::redirect( $token );
 		}
-		set_transient( $lock, 1, 2 * MINUTE_IN_SECONDS );
 
-		if ( 'zarinpal' === $gateway ) {
-			self::finishZarinpal( $order, $payment );
-		} elseif ( 'snapp' === $gateway ) {
-			self::finishSnapp( $order, $payment );
-		} else {
-			self::finishDigipay( $order, $payment );
-		}
-
+		$order    = Store::orderByToken( $token ) ?? $order;
+		$payments = Store::paymentsForOrder( (int) $order['id'] );
+		$payment  = Store::findPayment( (int) $payment['id'] ) ?? $payment;
+		$verdict  = self::verdict( $gateway, $payment, $callback, (string) $match['reason'] );
+		self::commit( $order, $payments, Settlement::apply( $order, $payments, $callback, $verdict ) );
 		self::redirect( $token );
 	}
 
 	/**
-	 * Public return URL. Snapp Pay must already whitelist this site.
+	 * Public return URL. The attempt id lets a later return find this payment.
 	 */
-	public static function callbackUrl( string $gateway, string $token ): string {
-		return add_query_arg(
-			array(
-				'ultrafact_pay' => $gateway,
-				'token'         => $token,
-			),
-			home_url( '/' )
+	public static function callbackUrl( string $gateway, string $token, int $payment_id = 0 ): string {
+		$args = array(
+			'ultrafact_pay' => $gateway,
+			'token'         => $token,
 		);
+		if ( $payment_id > 0 ) {
+			$args['ultrafact_attempt'] = $payment_id;
+		}
+
+		return add_query_arg( $args, home_url( '/' ) );
 	}
 
 	/**
@@ -134,10 +148,10 @@ final class Checkout {
 	 * @param array<string,mixed> $payment Payment.
 	 * @return array{ok:bool,redirect:string,authority:string,message:string,raw:array<string,mixed>}
 	 */
-	private static function request( string $gateway, array $order, array $payment, int $toman, string $callback ): array {
+	private static function request( string $gateway, array $order, array $payment, int $charge, string $callback ): array {
 		if ( 'zarinpal' === $gateway ) {
 			return Zarinpal::request(
-				$toman,
+				$charge,
 				$callback,
 				'سفارش ' . $order['public_number'],
 				array(
@@ -148,147 +162,223 @@ final class Checkout {
 		}
 
 		if ( 'snapp' === $gateway ) {
-			return SnappPay::request( $order, $payment, $toman * 10, $callback );
+			return SnappPay::request( $order, $payment, $charge, $callback );
 		}
 
-		return DigiPay::request( $order, $payment, $toman * 10, $callback );
+		return DigiPay::request( $order, $payment, $charge, $callback );
 	}
 
 	/**
-	 * @param array<string,mixed> $order Order.
-	 * @param array<string,mixed> $payment Payment.
+	 * @return array<string,mixed>
 	 */
-	private static function finishZarinpal( array $order, array $payment ): void {
-		$authority = isset( $_GET['Authority'] ) ? sanitize_text_field( wp_unslash( $_GET['Authority'] ) ) : '';
-		$status    = isset( $_GET['Status'] ) ? sanitize_text_field( wp_unslash( $_GET['Status'] ) ) : '';
+	private static function callbackFromRequest( string $gateway ): array {
+		$attempt = isset( $_GET['ultrafact_attempt'] ) ? (int) $_GET['ultrafact_attempt'] : 0;
 
-		if ( 'OK' !== $status || $authority !== (string) $payment['authority'] ) {
-			self::fail( $order, $payment, array( 'status' => $status ), 'پرداخت زرین‌پال انجام نشد.' );
-			return;
-		}
-
-		$result = Zarinpal::verify( (int) $payment['amount_toman'], $authority );
-		if ( ! $result['ok'] ) {
-			self::fail( $order, $payment, $result['raw'], $result['message'] );
-			return;
-		}
-
-		self::succeed( $order, $payment, (int) $payment['amount_toman'], $result['ref'], $result['raw'] );
-	}
-
-	/**
-	 * @param array<string,mixed> $order Order.
-	 * @param array<string,mixed> $payment Payment.
-	 */
-	private static function finishSnapp( array $order, array $payment ): void {
-		$state = isset( $_REQUEST['state'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['state'] ) ) : '';
-		if ( 'OK' !== $state ) {
-			self::fail( $order, $payment, array( 'state' => $state ), 'پرداخت اسنپ‌پی انجام نشد.' );
-			return;
-		}
-
-		$result = SnappPay::verify( (string) $payment['authority'] );
-		if ( ! $result['ok'] ) {
-			self::fail( $order, $payment, $result['raw'], $result['message'] );
-			return;
-		}
-
-		self::succeed( $order, $payment, (int) $payment['amount_toman'], $result['ref'], $result['raw'] );
-	}
-
-	/**
-	 * @param array<string,mixed> $order Order.
-	 * @param array<string,mixed> $payment Payment.
-	 */
-	private static function finishDigipay( array $order, array $payment ): void {
-		$payload = self::body();
-		$result  = DigiPay::verify( $payload, $payment );
-		if ( ! $result['ok'] ) {
-			self::fail( $order, $payment, $result['raw'], $result['message'] );
-			return;
-		}
-
-		self::succeed( $order, $payment, (int) $result['toman'], $result['ref'], $result['raw'] );
-	}
-
-	/**
-	 * @param array<string,mixed> $order Order.
-	 * @param array<string,mixed> $payment Payment.
-	 * @param array<string,mixed> $raw Gateway payload.
-	 */
-	private static function succeed( array $order, array $payment, int $verified, string $ref, array $raw ): void {
-		$pricing = $order['pricing'];
-		$total   = (int) ( $pricing['total_toman'] ?? 0 );
-		$pricing['paid_toman']       = $verified;
-		$pricing['remaining_toman']  = max( 0, $total - $verified );
-		$pricing['transaction_id']   = $ref;
-		$pricing['gateway']          = (string) $payment['gateway'];
-		$pricing['gateway_label']    = Documents::gateway( (string) $payment['gateway'] );
-		$pricing['mode_label']       = Documents::mode( (string) $payment['mode'] );
-		$pricing['paid_at']          = current_time( 'mysql' );
-		$pricing['installment_note'] = in_array( $payment['mode'], array( 'snapp', 'digipay' ), true )
-			? 'مبلغ کل به درگاه اقساط ارسال شد و قسط‌بندی را خود درگاه انجام می‌دهد.'
-			: '';
-
-		$status = ( 'deposit' === $payment['mode'] && $verified < $total ) ? 'deposit' : 'paid';
-		if ( 'paid' === $status ) {
-			$pricing['remaining_toman'] = max( 0, $total - $verified );
-		}
-
-		Store::updatePayment(
-			(int) $payment['id'],
-			array(
-				'status'         => 'verified',
-				'verified_toman' => $verified,
-				'ref_id'         => $ref,
-				'raw'            => $raw,
-			)
-		);
-		Store::updateOrder(
-			(int) $order['id'],
-			array(
-				'status'       => $status,
-				'payment_mode' => (string) $payment['mode'],
-				'pricing'      => $pricing,
-			)
-		);
-		delete_transient( 'ultrafact_lock_' . (int) $payment['id'] );
-	}
-
-	/**
-	 * @param array<string,mixed> $order Order.
-	 * @param array<string,mixed> $payment Payment.
-	 * @param array<string,mixed> $raw Gateway payload.
-	 */
-	private static function fail( array $order, array $payment, array $raw, string $message ): void {
-		$raw['ultrafact_message'] = $message;
-		Store::updatePayment(
-			(int) $payment['id'],
-			array(
-				'status' => 'failed',
-				'raw'    => $raw,
-			)
-		);
-
-		if ( ! in_array( $order['status'], array( 'paid', 'deposit' ), true ) ) {
-			$pricing = $order['pricing'];
-			$pricing['failure'] = $message;
-			Store::updateOrder(
-				(int) $order['id'],
-				array(
-					'status'  => 'failed',
-					'pricing' => $pricing,
-				)
+		if ( 'zarinpal' === $gateway ) {
+			return array(
+				'gateway'          => 'zarinpal',
+				'attempt_id'       => $attempt,
+				'authority'        => isset( $_GET['Authority'] ) ? sanitize_text_field( wp_unslash( $_GET['Authority'] ) ) : '',
+				'status'           => isset( $_GET['Status'] ) ? sanitize_text_field( wp_unslash( $_GET['Status'] ) ) : '',
+				'transaction_id'   => '',
+				'provider_id'      => '',
+				'reported_amount'  => null,
+				'payload'          => array(),
 			);
 		}
-		delete_transient( 'ultrafact_lock_' . (int) $payment['id'] );
+
+		if ( 'snapp' === $gateway ) {
+			$amount = isset( $_REQUEST['amount'] ) ? (int) $_REQUEST['amount'] : null;
+			return array(
+				'gateway'         => 'snapp',
+				'attempt_id'      => $attempt,
+				'authority'       => isset( $_REQUEST['paymentToken'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['paymentToken'] ) ) : '',
+				'status'          => isset( $_REQUEST['state'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['state'] ) ) : '',
+				'transaction_id'  => isset( $_REQUEST['transactionId'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['transactionId'] ) ) : '',
+				'provider_id'     => '',
+				'reported_amount' => $amount,
+				'payload'         => array(),
+			);
+		}
+
+		$payload = self::body();
+		foreach ( array( 'providerId', 'trackingCode', 'result', 'type', 'amount', 'rrn' ) as $key ) {
+			if ( ! isset( $payload[ $key ] ) && isset( $_REQUEST[ $key ] ) ) {
+				$payload[ $key ] = sanitize_text_field( wp_unslash( $_REQUEST[ $key ] ) );
+			}
+		}
+
+		return array(
+			'gateway'         => 'digipay',
+			'attempt_id'      => $attempt,
+			'authority'       => '',
+			'status'          => strtoupper( (string) ( $payload['result'] ?? '' ) ),
+			'transaction_id'  => '',
+			'provider_id'     => (string) ( $payload['providerId'] ?? '' ),
+			'reported_amount' => isset( $payload['amount'] ) ? (int) $payload['amount'] : null,
+			'payload'         => $payload,
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $payment Payment.
+	 * @param array<string,mixed> $callback Callback.
+	 * @return array<string,mixed>
+	 */
+	private static function verdict( string $gateway, array $payment, array $callback, string $reason ): array {
+		if ( ! ReturnMatcher::referenceOk( $payment, $callback, $reason ) ) {
+			return self::ambiguous( 'شناسه مرجع با این تراکنش یکی نیست.' );
+		}
+
+		if ( 'zarinpal' === $gateway ) {
+			if ( 'OK' !== (string) $callback['status'] ) {
+				return self::failure( 'پرداخت زرین‌پال انجام نشد.', array( 'status' => $callback['status'] ) );
+			}
+			$result   = Zarinpal::verify( (int) $payment['amount_toman'], (string) $payment['authority'] );
+			$reported = isset( $result['raw']['data']['amount'] ) ? (int) $result['raw']['data']['amount'] : null;
+			if ( ! $result['ok'] ) {
+				return self::failure( $result['message'], $result['raw'] );
+			}
+			return self::success( $result['ref'], (int) $payment['amount_toman'], $reported, $result['raw'] );
+		}
+
+		if ( 'snapp' === $gateway ) {
+			if ( 'OK' !== (string) $callback['status'] ) {
+				return self::failure( 'پرداخت اسنپ‌پی انجام نشد.', array( 'state' => $callback['status'] ) );
+			}
+			$reported = $callback['reported_amount'];
+			$reported = null === $reported ? null : (int) $reported;
+			if ( ! GatewayAmount::reportedMatches( 'snapp', $payment, $reported ) ) {
+				return self::ambiguous( 'مبلغ برگشتی اسنپ‌پی با مبلغ این تراکنش یکی نیست.', array( 'amount' => $reported ) );
+			}
+			$result = SnappPay::verify( (string) $payment['authority'] );
+			if ( ! $result['ok'] ) {
+				return self::failure( $result['message'], $result['raw'] );
+			}
+			return self::success( $result['ref'], (int) $payment['amount_toman'], $reported, $result['raw'] );
+		}
+
+		$result = DigiPay::verify( is_array( $callback['payload'] ?? null ) ? $callback['payload'] : array(), $payment );
+		if ( ! $result['ok'] ) {
+			if ( str_contains( $result['message'], 'مبلغ' ) ) {
+				return self::ambiguous( $result['message'], $result['raw'] );
+			}
+			return self::failure( $result['message'], $result['raw'] );
+		}
+
+		$reported = isset( $callback['reported_amount'] ) ? (int) $callback['reported_amount'] : null;
+		return self::success( $result['ref'], (int) $result['toman'], $reported, $result['raw'] );
+	}
+
+	/**
+	 * @param array<string,mixed>                     $before_order Order before the decision.
+	 * @param array<int,array<string,mixed>>          $before_payments Payments before the decision.
+	 * @param array{action:string,order:array<string,mixed>,payments:array<int,array<string,mixed>>} $state Decision.
+	 */
+	private static function commit( array $before_order, array $before_payments, array $state ): void {
+		$patches = array();
+		foreach ( $state['payments'] as $payment ) {
+			$previous = null;
+			foreach ( $before_payments as $row ) {
+				if ( (int) $row['id'] === (int) $payment['id'] ) {
+					$previous = $row;
+					break;
+				}
+			}
+			if ( ! is_array( $previous ) || self::paymentChanged( $previous, $payment ) ) {
+				$patches[ (int) $payment['id'] ] = array(
+					'status'         => (string) $payment['status'],
+					'verified_toman' => (int) $payment['verified_toman'],
+					'ref_id'         => (string) $payment['ref_id'],
+					'raw'            => is_array( $payment['raw'] ?? null ) ? $payment['raw'] : array(),
+				);
+			}
+		}
+
+		$order_patch = null;
+		$before_pricing = is_array( $before_order['pricing'] ?? null ) ? $before_order['pricing'] : array();
+		$next_pricing   = is_array( $state['order']['pricing'] ?? null ) ? $state['order']['pricing'] : array();
+		if ( (string) $before_order['status'] !== (string) $state['order']['status']
+			|| (string) ( $before_order['payment_mode'] ?? '' ) !== (string) ( $state['order']['payment_mode'] ?? '' )
+			|| $before_pricing != $next_pricing ) {
+			if ( in_array( (string) $state['order']['status'], array( 'paid', 'deposit' ), true ) && empty( $next_pricing['paid_at'] ) ) {
+				$next_pricing['paid_at'] = current_time( 'mysql' );
+			}
+			$order_patch = array(
+				'status'       => (string) $state['order']['status'],
+				'payment_mode' => (string) ( $state['order']['payment_mode'] ?? $before_order['payment_mode'] ?? '' ),
+				'pricing'      => $next_pricing,
+			);
+		}
+
+		if ( array() === $patches && null === $order_patch ) {
+			return;
+		}
+
+		Store::commitSettlement( $patches, (int) $before_order['id'], $order_patch );
+	}
+
+	/**
+	 * @param array<string,mixed> $before Previous payment.
+	 * @param array<string,mixed> $after Next payment.
+	 */
+	private static function paymentChanged( array $before, array $after ): bool {
+		return (string) $before['status'] !== (string) $after['status']
+			|| (int) $before['verified_toman'] !== (int) $after['verified_toman']
+			|| (string) $before['ref_id'] !== (string) $after['ref_id']
+			|| $before['raw'] != $after['raw'];
+	}
+
+	/**
+	 * @param array<string,mixed> $raw Raw payload.
+	 * @return array<string,mixed>
+	 */
+	private static function success( string $ref, int $toman, ?int $reported, array $raw ): array {
+		return array(
+			'outcome'         => 'success',
+			'ref'             => $ref,
+			'verified_toman'  => $toman,
+			'reported_amount' => $reported,
+			'message'         => '',
+			'raw'             => $raw,
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $raw Raw payload.
+	 * @return array<string,mixed>
+	 */
+	private static function failure( string $message, array $raw ): array {
+		return array(
+			'outcome'         => 'failure',
+			'ref'             => '',
+			'verified_toman'  => 0,
+			'reported_amount' => null,
+			'message'         => $message,
+			'raw'             => $raw,
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $raw Raw payload.
+	 * @return array<string,mixed>
+	 */
+	private static function ambiguous( string $message, array $raw = array() ): array {
+		return array(
+			'outcome'         => 'ambiguous',
+			'ref'             => '',
+			'verified_toman'  => 0,
+			'reported_amount' => null,
+			'message'         => $message,
+			'raw'             => $raw,
+		);
 	}
 
 	/**
 	 * @return array<string,mixed>
 	 */
 	private static function body(): array {
-		$raw = file_get_contents( 'php://input' );
+		$raw  = file_get_contents( 'php://input' );
 		$json = is_string( $raw ) ? json_decode( $raw, true ) : null;
 		if ( is_array( $json ) ) {
 			return $json;

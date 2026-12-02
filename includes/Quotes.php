@@ -117,16 +117,18 @@ final class Quotes {
 	 * @return array<string,mixed>
 	 */
 	public static function present( array $order ): array {
-		$pricing = $order['pricing'];
+		$state   = Documents::presentState( $order, Store::paymentsForOrder( (int) ( $order['id'] ?? 0 ) ) );
+		$pricing = $state['pricing'];
+		$status  = $state['status'];
 
 		return array(
 			'token'          => $order['token'],
 			'number'         => $order['public_number'],
-			'status'         => $order['status'],
-			'status_label'   => Documents::status( (string) $order['status'] ),
+			'status'         => $status,
+			'status_label'   => Documents::status( $status ),
 			'pricing'        => self::publicPricing( $pricing ),
 			'invoice_url'    => self::fileUrl( 'invoice', (string) $order['token'] ),
-			'contract_url'   => in_array( $order['status'], array( 'paid', 'deposit' ), true ) ? self::fileUrl( 'contract', (string) $order['token'] ) : '',
+			'contract_url'   => in_array( $status, array( 'paid', 'deposit' ), true ) ? self::fileUrl( 'contract', (string) $order['token'] ) : '',
 		);
 	}
 

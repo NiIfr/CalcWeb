@@ -44,6 +44,16 @@ final class Api {
 			'upload'   => 'upload',
 		);
 
+		register_rest_route(
+			'ultrafact/v1',
+			'/nonce',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'nonce' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
 		foreach ( $public as $path => $method ) {
 			register_rest_route(
 				'ultrafact/v1',
@@ -75,6 +85,15 @@ final class Api {
 				'permission_callback' => array( $this, 'adminPermission' ),
 			)
 		);
+	}
+
+	/**
+	 * A fresh REST nonce for a page whose HTML was served from cache.
+	 */
+	public function nonce(): \WP_REST_Response {
+		$response = new \WP_REST_Response( array( 'nonce' => wp_create_nonce( 'wp_rest' ) ) );
+		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+		return $response;
 	}
 
 	/**

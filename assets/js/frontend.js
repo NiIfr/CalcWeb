@@ -155,7 +155,18 @@
 		consult.hidden = ! config.consultation;
 	}
 
-	function post( path, body, formData ) {
+	function refreshNonce() {
+		return fetch( config.rest + 'nonce', { method: 'GET', credentials: 'same-origin', cache: 'no-store' } ).then( function ( response ) {
+			return response.json().then( function ( data ) {
+				if ( ! response.ok || ! data.nonce ) {
+					throw new Error( 'نشست تازه گرفته نشد.' );
+				}
+				config.nonce = data.nonce;
+			} );
+		} );
+	}
+
+	function post( path, body, formData, retried ) {
 		var headers = { 'X-WP-Nonce': config.nonce };
 		var payload;
 		if ( formData ) {
@@ -164,9 +175,14 @@
 			headers[ 'Content-Type' ] = 'application/json';
 			payload = JSON.stringify( body );
 		}
-		return fetch( config.rest + path, { method: 'POST', headers: headers, body: payload } ).then( function ( response ) {
+		return fetch( config.rest + path, { method: 'POST', credentials: 'same-origin', headers: headers, body: payload } ).then( function ( response ) {
 			return response.json().then( function ( data ) {
 				if ( ! response.ok ) {
+					if ( ! retried && data && data.code === 'ultrafact_nonce' ) {
+						return refreshNonce().then( function () {
+							return post( path, body, formData, true );
+						} );
+					}
 					throw new Error( data.message || 'خطا' );
 				}
 				return data;
@@ -292,7 +308,9 @@
 		}
 	} );
 
-	applyVisibility();
-	paint();
-	refresh( true );
+	refreshNonce().catch( function () {} ).finally( function () {
+		applyVisibility();
+		paint();
+		refresh( true );
+	} );
 }() );

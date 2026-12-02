@@ -134,8 +134,12 @@ final class Callbacks {
 				<?php if ( '' !== $failure && 'failed' === $status ) : ?>
 					<p class="uf-error"><?php echo esc_html( $failure ); ?></p>
 				<?php endif; ?>
+				<?php if ( (int) ( $present['pricing']['paid_toman'] ?? 0 ) > 0 ) : ?>
+					<p>مبلغ پرداخت‌شده: <?php echo esc_html( number_format( (int) $present['pricing']['paid_toman'] ) ); ?> تومان</p>
+					<p>مانده: <?php echo esc_html( number_format( (int) ( $present['pricing']['remaining_toman'] ?? 0 ) ) ); ?> تومان</p>
+				<?php endif; ?>
 				<?php if ( ! empty( $present['pricing']['transaction_id'] ) ) : ?>
-					<p>شماره تراکنش: <?php echo esc_html( (string) $present['pricing']['transaction_id'] ); ?></p>
+					<p>شماره پیگیری: <?php echo esc_html( (string) $present['pricing']['transaction_id'] ); ?></p>
 				<?php endif; ?>
 				<p class="uf-actions">
 					<a class="uf-button" href="<?php echo esc_url( (string) $present['invoice_url'] ); ?>">دانلود فاکتور</a>

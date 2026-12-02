@@ -25,7 +25,8 @@ final class Agreement {
 	 * @param array<string,mixed> $order Order.
 	 */
 	public static function binary( array $order ): string {
-		return Engine::binary( self::html( $order ), Documents::watermark( (string) $order['status'] ), self::tempDir() );
+		$state = Documents::presentState( $order, Store::paymentsForOrder( (int) ( $order['id'] ?? 0 ) ) );
+		return Engine::binary( self::html( $order ), Documents::watermark( $state['status'] ), self::tempDir() );
 	}
 
 	/**
@@ -34,7 +35,10 @@ final class Agreement {
 	 * @param array<string,mixed> $order Order.
 	 */
 	public static function html( array $order ): string {
-		$template = Contracts::pick( Store::contracts(), $order['answers'] );
+		$state            = Documents::presentState( $order, Store::paymentsForOrder( (int) ( $order['id'] ?? 0 ) ) );
+		$order['status']  = $state['status'];
+		$order['pricing'] = $state['pricing'];
+		$template         = Contracts::pick( Store::contracts(), $order['answers'] );
 		$body     = $template ? Contracts::fill( (string) $template['body'], Contracts::variables( $order ) ) : '<p>قالب قراردادی پیدا نشد.</p>';
 		$body     = Contracts::withoutDollar( $body );
 		$company  = (string) ( Options::all()['company_name'] ?? 'وبلبز' );
