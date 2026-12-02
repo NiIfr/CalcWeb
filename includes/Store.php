@@ -232,6 +232,79 @@ final class Store {
 	/**
 	 * @return array<string,mixed>|null
 	 */
+	/**
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function paymentsForOrder( int $order_id ): array {
+		global $wpdb;
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT * FROM ' . self::table( 'payments' ) . ' WHERE order_id = %d ORDER BY id ASC', $order_id ),
+			ARRAY_A
+		);
+		return array_map( array( self::class, 'payment' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * @return array<string,mixed>|null
+	 */
+	public static function findPayment( int $id ): ?array {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table( 'payments' ) . ' WHERE id = %d', $id ), ARRAY_A );
+		return is_array( $row ) ? self::payment( $row ) : null;
+	}
+
+	/**
+	 * Move an open attempt to verifying. One caller wins.
+	 */
+	public static function claimPayment( int $id ): bool {
+		global $wpdb;
+
+		$now   = self::now();
+		$zone  = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+		$stale = ( new \DateTimeImmutable( '@' . ( time() - 90 ) ) )->setTimezone( $zone )->format( 'Y-m-d H:i:s' );
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE ' . self::table( 'payments' ) . " SET status = 'verifying', updated_at = %s WHERE id = %d AND ( status IN ('pending','failed','review') OR ( status = 'verifying' AND updated_at < %s ) )",
+				$now,
+				$id,
+				$stale
+			)
+		);
+
+		return 1 === (int) $wpdb->rows_affected;
+	}
+
+	/**
+	 * Write the payment rows and the order inside one database transaction.
+	 *
+	 * @param array<int,array<string,mixed>> $payment_patches Patches keyed by payment id.
+	 * @param array<string,mixed>|null       $order_patch Order columns, or null to leave the order.
+	 */
+	public static function commitSettlement( array $payment_patches, int $order_id, ?array $order_patch ): void {
+		global $wpdb;
+
+		$wpdb->last_error = '';
+		$wpdb->query( 'START TRANSACTION' );
+		foreach ( $payment_patches as $id => $patch ) {
+			if ( is_array( $patch ) ) {
+				self::updatePayment( (int) $id, $patch );
+			}
+		}
+		if ( $order_id > 0 && is_array( $order_patch ) ) {
+			self::updateOrder( $order_id, $order_patch );
+		}
+
+		if ( '' !== (string) $wpdb->last_error ) {
+			$wpdb->query( 'ROLLBACK' );
+			return;
+		}
+
+		$wpdb->query( 'COMMIT' );
+	}
+
+	/**
+	 * @return array<string,mixed>|null
+	 */
 	public static function latestPayment( int $order_id ): ?array {
 		global $wpdb;
 		$row = $wpdb->get_row(

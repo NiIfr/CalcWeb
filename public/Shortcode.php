@@ -41,6 +41,13 @@ final class Shortcode {
 	 * @param array<string,string>|string $atts Attributes.
 	 */
 	public function render( $atts ): string {
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		if ( ! headers_sent() ) {
+			nocache_headers();
+		}
+
 		$atts = shortcode_atts( array( 'id' => '0' ), is_array( $atts ) ? $atts : array(), 'ultrafact' );
 		$id   = (int) $atts['id'];
 

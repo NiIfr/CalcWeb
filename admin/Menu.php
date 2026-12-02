@@ -83,6 +83,7 @@ final class Menu {
 			<h2>نمایش فرم</h2>
 			<p>شورت‌کد را در برگهٔ سفارش بگذار.</p>
 			<code class="uf-code">[ultrafact id="<?php echo esc_html( (string) $first ); ?>"]</code>
+			<p class="uf-help">اگر برگه با المنتور یا افزونهٔ کش ذخیره می‌شود، آن برگه را از کش صفحه مستثنی کن. اگر نسخهٔ کش‌شده باز شود، فرم یک نشست تازه می‌گیرد و انتخاب‌های داخل فرم پاک نمی‌شوند.</p>
 		</section>
 		<?php
 		$this->close();
@@ -162,19 +163,25 @@ final class Menu {
 		$this->open( 'سفارش‌ها' );
 
 		if ( $order ) {
-			$payment = Store::latestPayment( (int) $order['id'] );
+			$payments = Store::paymentsForOrder( (int) $order['id'] );
+			$state    = Documents::presentState( $order, $payments );
 			echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=ultrafact-orders' ) ) . '">بازگشت</a></p>';
-			echo '<h2>' . esc_html( (string) $order['public_number'] ) . ' — ' . esc_html( Documents::status( (string) $order['status'] ) ) . '</h2>';
+			echo '<h2>' . esc_html( (string) $order['public_number'] ) . ' — ' . esc_html( Documents::status( $state['status'] ) ) . '</h2>';
 			echo '<p>' . esc_html( (string) ( $order['customer']['name'] ?? '' ) ) . ' — ' . esc_html( (string) ( $order['customer']['phone'] ?? '' ) ) . '</p>';
-			echo '<p>مبلغ کل: ' . esc_html( number_format( (int) ( $order['pricing']['total_toman'] ?? 0 ) ) ) . ' تومان</p>';
+			echo '<p>مبلغ کل: ' . esc_html( number_format( (int) ( $state['pricing']['total_toman'] ?? 0 ) ) ) . ' تومان</p>';
+			if ( (int) ( $state['pricing']['paid_toman'] ?? 0 ) > 0 ) {
+				echo '<p>پرداخت تأییدشده: ' . esc_html( number_format( (int) $state['pricing']['paid_toman'] ) ) . ' تومان، مانده '
+					. esc_html( number_format( (int) $state['pricing']['remaining_toman'] ) ) . ' تومان، پیگیری '
+					. esc_html( (string) ( $state['pricing']['transaction_id'] ?? '' ) ) . '</p>';
+			}
+			if ( ! empty( $state['pricing']['review'] ) ) {
+				echo '<p class="uf-notice">' . esc_html( (string) $state['pricing']['review'] ) . '</p>';
+			}
 			echo '<p>معادل دلاری، فقط پیشخوان: ' . esc_html( (string) ( $order['pricing']['total_usd'] ?? 0 ) ) . ' دلار، هر دلار '
 				. esc_html( number_format( (float) ( $order['pricing']['rate'] ?? 0 ) ) ) . ' تومان</p>';
-			if ( ! empty( $order['pricing']['transaction_id'] ) ) {
-				echo '<p>تراکنش: ' . esc_html( (string) $order['pricing']['transaction_id'] ) . '</p>';
-			}
 			echo '<p><a class="uf-button" href="' . esc_url( Quotes::fileUrl( 'invoice', (string) $order['token'] ) ) . '">فاکتور</a></p>';
-			if ( $payment ) {
-				echo '<details class="uf-panel"><summary>پاسخ درگاه</summary><pre>' . esc_html( (string) wp_json_encode( $payment['raw'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) ) . '</pre></details>';
+			foreach ( $payments as $payment ) {
+				echo '<details class="uf-panel"><summary>' . esc_html( Documents::gateway( (string) $payment['gateway'] ) ) . ' — ' . esc_html( (string) $payment['status'] ) . ' — ' . esc_html( (string) $payment['ref_id'] ) . '</summary><pre>' . esc_html( (string) wp_json_encode( $payment['raw'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) ) . '</pre></details>';
 			}
 			$this->close();
 			return;
