@@ -3,7 +3,7 @@
  * Plugin Name:       اولترا فکت
  * Plugin URI:        https://weblabs.ir
  * Description:       ماشین‌حساب و فاکتور سفارش طراحی سایت. مشتری قیمت را به تومان می‌بیند. پیش‌فاکتور، زرین‌پال، اسنپ‌پی، دیجی‌پی و قرارداد.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Requires at least: 6.4
  * Requires PHP:      8.0
  * Author:            وبلبز
@@ -18,7 +18,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ULTRAFACT_VERSION', '1.2.0' );
+define( 'ULTRAFACT_VERSION', '1.2.1' );
 define( 'ULTRAFACT_FILE', __FILE__ );
 define( 'ULTRAFACT_PATH', plugin_dir_path( __FILE__ ) );
 define( 'ULTRAFACT_URL', plugin_dir_url( __FILE__ ) );
