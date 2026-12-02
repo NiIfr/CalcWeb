@@ -44,9 +44,10 @@ final class Invoice {
 		$status   = $state['status'];
 		$customer = is_array( $order['customer'] ?? null ) ? $order['customer'] : array();
 		$created  = strtotime( (string) ( $order['created_at'] ?? '' ) ) ?: time();
-		$days     = max( 1, (int) $settings['validity_days'] );
-		$issued   = Digits::fa( Jalali::format( $created ) );
-		$until    = Digits::fa( Jalali::format( $created + ( $days * DAY_IN_SECONDS ) ) );
+		$stored_until = strtotime( (string) ( $order['valid_until'] ?? ( $pricing['valid_until'] ?? '' ) ) );
+		$until_time   = false !== $stored_until ? $stored_until : ( $created + ( max( 1, (int) $settings['validity_days'] ) * DAY_IN_SECONDS ) );
+		$issued       = Digits::fa( Jalali::format( $created ) );
+		$until        = Digits::fa( Jalali::format( $until_time ) );
 		$paid     = (int) ( $pricing['paid_toman'] ?? 0 );
 		$remain   = array_key_exists( 'remaining_toman', $pricing ) ? (int) $pricing['remaining_toman'] : (int) ( $pricing['total_toman'] ?? 0 );
 		$tx       = trim( (string) ( $pricing['transaction_id'] ?? '' ) );
@@ -65,7 +66,7 @@ final class Invoice {
 			$installment = '<p class="note">' . esc_html( (string) $pricing['installment_note'] ) . '</p>';
 		}
 
-		$title = in_array( $status, array( 'paid', 'deposit' ), true ) ? 'فاکتور' : 'پیش‌فاکتور';
+		$title = ( 'paid' === $status && $remain < 1 && $paid > 0 ) ? 'فاکتور' : 'پیش‌فاکتور';
 
 		ob_start();
 		?>
@@ -150,7 +151,7 @@ final class Invoice {
 	/**
 	 * Writable temp directory.
 	 */
-	private static function tempDir(): string {
+	public static function tempDir(): string {
 		$uploads = function_exists( 'wp_upload_dir' ) ? wp_upload_dir() : array( 'error' => true );
 		if ( empty( $uploads['error'] ) ) {
 			return trailingslashit( $uploads['basedir'] ) . 'ultrafact/tmp';

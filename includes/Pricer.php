@@ -141,6 +141,10 @@ final class Pricer {
 			return (int) ( $pricing['deposit_toman'] ?? 0 );
 		}
 
+		if ( 'balance' === $mode ) {
+			return (int) ( $pricing['remaining_toman'] ?? 0 );
+		}
+
 		return (int) ( $pricing['total_toman'] ?? 0 );
 	}
 

@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const DB_VERSION = '2';
+	public const DB_VERSION = '5';
 
 	/**
 	 * Install when the stored schema version is older.
@@ -39,6 +39,9 @@ final class Installer {
 		$payments = Store::table( 'payments' );
 		$contracts = Store::table( 'contracts' );
 		$consults = Store::table( 'consultations' );
+		$gates    = Store::table( 'gates' );
+		$messages = Store::table( 'messages' );
+		$outbox   = Store::table( 'outbox' );
 
 		dbDelta(
 			"CREATE TABLE {$forms} (
@@ -61,6 +64,9 @@ final class Installer {
 				token varchar(64) NOT NULL DEFAULT '',
 				status varchar(20) NOT NULL DEFAULT 'quote',
 				payment_mode varchar(20) NOT NULL DEFAULT '',
+				parent_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				phone varchar(32) NOT NULL DEFAULT '',
+				valid_until varchar(19) NOT NULL DEFAULT '',
 				customer_json longtext NULL,
 				answers_json longtext NULL,
 				pricing_json longtext NULL,
@@ -70,7 +76,9 @@ final class Installer {
 				PRIMARY KEY  (id),
 				UNIQUE KEY token (token),
 				KEY form_id (form_id),
-				KEY status (status)
+				KEY status (status),
+				KEY parent_id (parent_id),
+				KEY phone (phone)
 			) {$charset};"
 		);
 
@@ -124,6 +132,55 @@ final class Installer {
 			) {$charset};"
 		);
 
+		dbDelta(
+			"CREATE TABLE {$gates} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				kind varchar(20) NOT NULL DEFAULT '',
+				secret_hash varchar(64) NOT NULL DEFAULT '',
+				expires_at varchar(19) NOT NULL DEFAULT '',
+				attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				KEY order_kind (order_id, kind)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$messages} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				event_key varchar(191) NOT NULL DEFAULT '',
+				phone varchar(32) NOT NULL DEFAULT '',
+				body text NULL,
+				status varchar(20) NOT NULL DEFAULT 'pending',
+				error text NULL,
+				created_at datetime NOT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY event_key (event_key),
+				KEY order_id (order_id)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$outbox} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				event_key varchar(191) NOT NULL DEFAULT '',
+				kind varchar(20) NOT NULL DEFAULT '',
+				payload_json longtext NULL,
+				status varchar(20) NOT NULL DEFAULT 'pending',
+				attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+				last_error text NULL,
+				created_at datetime NOT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY event_key (event_key),
+				KEY status (status)
+			) {$charset};"
+		);
+
 		update_option( 'ultrafact_db_version', self::DB_VERSION, false );
 		update_option( 'ultrafact_version', ULTRAFACT_VERSION, false );
 
@@ -143,7 +200,33 @@ final class Installer {
 		}
 
 		self::hideDollarFromCustomers();
+		self::backfillOrders();
 		self::directories();
+	}
+
+	/**
+	 * Fill new order columns without changing stored prices or payments.
+	 */
+	private static function backfillOrders(): void {
+		$days = max( 1, (int) Options::all()['validity_days'] );
+		$zone = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+
+		foreach ( Store::orders( 5000 ) as $order ) {
+			$patch = array();
+			$phone = Phone::local( (string) ( $order['customer']['phone'] ?? '' ) );
+			if ( '' === (string) ( $order['phone'] ?? '' ) && strlen( $phone ) >= 10 ) {
+				$patch['phone'] = $phone;
+			}
+			if ( '' === (string) ( $order['valid_until'] ?? '' ) && '' === (string) ( $order['pricing']['valid_until'] ?? '' ) ) {
+				$created = strtotime( (string) ( $order['created_at'] ?? '' ) );
+				if ( false !== $created ) {
+					$patch['valid_until'] = ( new \DateTimeImmutable( '@' . $created ) )->setTimezone( $zone )->modify( '+' . $days . ' days' )->format( 'Y-m-d H:i:s' );
+				}
+			}
+			if ( $patch ) {
+				Store::updateOrder( (int) $order['id'], $patch );
+			}
+		}
 	}
 
 	/**

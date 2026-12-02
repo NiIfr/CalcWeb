@@ -49,6 +49,7 @@ final class Documents {
 		$labels = array(
 			'full'    => 'پرداخت یکجا',
 			'deposit' => 'رزرو / بیعانه',
+			'balance' => 'تسویه مانده',
 			'snapp'   => 'اقساط اسنپ‌پی',
 			'digipay' => 'اقساط دیجی‌پی',
 		);
@@ -57,78 +58,19 @@ final class Documents {
 	}
 
 	/**
-	 * Persian order status.
-	 */
-	/**
-	 * Customer-facing status and amounts, taken from the confirmed payment when one exists.
+	 * Customer-facing status and amounts, taken from the confirmed payments.
 	 *
 	 * @param array<string,mixed>            $order Order.
 	 * @param array<int,array<string,mixed>> $payments Payments.
 	 * @return array{status:string,pricing:array<string,mixed>}
 	 */
 	public static function presentState( array $order, array $payments ): array {
-		$pricing  = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
-		$verified = self::confirmed( $order, $payments );
-
-		if ( ! $verified ) {
-			return array(
-				'status'  => (string) ( $order['status'] ?? '' ),
-				'pricing' => $pricing,
-			);
-		}
-
-		$total = (int) ( $pricing['total_toman'] ?? 0 );
-		$paid  = (int) $verified['verified_toman'];
-		$mode  = (string) $verified['mode'];
-
-		$pricing['paid_toman']       = $paid;
-		$pricing['remaining_toman']  = max( 0, $total - $paid );
-		$pricing['transaction_id']   = (string) $verified['ref_id'];
-		$pricing['gateway']          = (string) $verified['gateway'];
-		$pricing['gateway_label']    = self::gateway( (string) $verified['gateway'] );
-		$pricing['mode_label']       = self::mode( $mode );
-		$pricing['payment_id']       = (int) $verified['id'];
-		$pricing['installment_note'] = in_array( $mode, array( 'snapp', 'digipay' ), true )
-			? 'مبلغ کل به درگاه اقساط ارسال شد و قسط‌بندی را خود درگاه انجام می‌دهد.'
-			: (string) ( $pricing['installment_note'] ?? '' );
-
-		$extra = 0;
-		foreach ( $payments as $payment ) {
-			if ( (int) $payment['order_id'] === (int) ( $order['id'] ?? 0 ) && 'verified' === (string) $payment['status'] && (int) $payment['verified_toman'] > 0 ) {
-				++$extra;
-			}
-		}
-		if ( $extra > 1 ) {
-			$pricing['review'] = 'بیش از یک پرداخت تأیید شده است و نیاز به بررسی دارد.';
-		}
+		$projected = Ledger::project( $order, $payments );
 
 		return array(
-			'status'  => ( 'deposit' === $mode && $paid < $total ) ? 'deposit' : 'paid',
-			'pricing' => $pricing,
+			'status'  => $projected['status'],
+			'pricing' => $projected['pricing'],
 		);
-	}
-
-	/**
-	 * @param array<string,mixed>            $order Order.
-	 * @param array<int,array<string,mixed>> $payments Payments.
-	 * @return array<string,mixed>|null
-	 */
-	private static function confirmed( array $order, array $payments ): ?array {
-		$rows = array();
-		foreach ( $payments as $payment ) {
-			if ( (int) ( $payment['order_id'] ?? 0 ) === (int) ( $order['id'] ?? 0 ) && 'verified' === (string) ( $payment['status'] ?? '' ) && (int) ( $payment['verified_toman'] ?? 0 ) > 0 ) {
-				$rows[] = $payment;
-			}
-		}
-
-		usort(
-			$rows,
-			static function ( array $left, array $right ): int {
-				return (int) $left['id'] <=> (int) $right['id'];
-			}
-		);
-
-		return $rows[0] ?? null;
 	}
 
 	/**

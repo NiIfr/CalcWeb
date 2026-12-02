@@ -36,6 +36,19 @@ final class Plugin {
 		( new Frontend\Shortcode() )->hooks();
 		( new Frontend\Callbacks() )->hooks();
 		( new Rest\Api() )->hooks();
+		add_action( 'init', array( self::class, 'schedule' ) );
+		add_action( 'ultrafact_daily', array( Notifier::class, 'remind' ) );
+		add_action( 'ultrafact_daily', array( Outbox::class, 'catchUp' ) );
+		add_action( 'ultrafact_daily', array( Outbox::class, 'push' ) );
+	}
+
+	/**
+	 * Daily balance reminders. Payment recording does not wait for this.
+	 */
+	public static function schedule(): void {
+		if ( ! wp_next_scheduled( 'ultrafact_daily' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'ultrafact_daily' );
+		}
 	}
 
 	/**

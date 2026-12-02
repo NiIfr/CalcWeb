@@ -7,9 +7,13 @@
 
 namespace UltraFact\Frontend;
 
+use UltraFact\Access;
+use UltraFact\Options;
+use UltraFact\OrderLink;
 use UltraFact\Payments\Checkout;
 use UltraFact\Pdf\Agreement;
 use UltraFact\Pdf\Invoice;
+use UltraFact\Pdf\Receipt;
 use UltraFact\Quotes;
 use UltraFact\Store;
 
@@ -47,6 +51,64 @@ final class Callbacks {
 		if ( isset( $_GET['ultrafact_result'] ) ) {
 			$this->result( sanitize_text_field( wp_unslash( $_GET['ultrafact_result'] ) ) );
 		}
+
+		if ( isset( $_REQUEST['ultrafact_order'] ) ) {
+			$this->orderPage( sanitize_text_field( wp_unslash( $_REQUEST['ultrafact_order'] ) ) );
+		}
+	}
+
+	/**
+	 * Order link. A configured page lets the theme print the same markup.
+	 */
+	private function orderPage( string $token ): void {
+		$order = Store::orderByToken( $token );
+		if ( ! $order ) {
+			wp_die( esc_html__( 'سفارش پیدا نشد.', 'ultrafact' ), '', array( 'response' => 404 ) );
+		}
+
+		nocache_headers();
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		$error = '';
+		if ( isset( $_POST['ultrafact_code'] ) ) {
+			$checked = Access::verify( $order, sanitize_text_field( wp_unslash( $_POST['ultrafact_code'] ) ) );
+			if ( ! $checked['ok'] ) {
+				$error = (string) $checked['error'];
+			}
+		}
+		if ( isset( $_POST['ultrafact_start'] ) && Access::allows( $order ) ) {
+			$mode   = sanitize_key( wp_unslash( $_POST['ultrafact_start'] ) );
+			$result = Checkout::begin( $order, $mode );
+			if ( is_wp_error( $result ) ) {
+				$error = $result->get_error_message();
+			} else {
+				wp_safe_redirect( $result['redirect'] );
+				exit;
+			}
+		}
+		OrderPage::remember( $order, $error );
+
+		$page = (int) Options::all()['order_page_id'];
+		if ( $page > 0 ) {
+			if ( ! is_page( $page ) ) {
+				$link = get_permalink( $page );
+				if ( is_string( $link ) && '' !== $link ) {
+					wp_safe_redirect( add_query_arg( 'ultrafact_order', rawurlencode( $token ), $link ) );
+					exit;
+				}
+			}
+			return;
+		}
+
+		status_header( 200 );
+		header( 'Cache-Control: private, no-store' );
+		echo '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>سفارش</title>';
+		echo '<link rel="stylesheet" href="' . esc_url( ULTRAFACT_URL . 'assets/css/frontend.css?ver=' . ULTRAFACT_VERSION ) . '">';
+		echo '</head><body class="uf-result-body">';
+		echo OrderPage::render( $order, $error ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the renderer.
+		echo '</body></html>';
+		exit;
 	}
 
 	/**
@@ -57,11 +119,30 @@ final class Callbacks {
 		if ( ! $order ) {
 			wp_die( esc_html__( 'فایل پیدا نشد.', 'ultrafact' ), '', array( 'response' => 404 ) );
 		}
+		if ( ! Access::allows( $order ) ) {
+			wp_safe_redirect( OrderLink::url( $order ) );
+			exit;
+		}
+		nocache_headers();
 
 		ob_start();
 
 		try {
-			if ( 'contract' === $kind ) {
+			if ( 'receipt' === $kind ) {
+				$payment_id = isset( $_GET['payment'] ) ? (int) $_GET['payment'] : 0;
+				$payment    = null;
+				foreach ( Store::paymentsForOrder( (int) $order['id'] ) as $row ) {
+					if ( (int) $row['id'] === $payment_id && 'verified' === (string) $row['status'] ) {
+						$payment = $row;
+					}
+				}
+				if ( ! is_array( $payment ) ) {
+					$this->discardBuffers();
+					wp_die( esc_html__( 'رسید این تراکنش پیدا نشد.', 'ultrafact' ), '', array( 'response' => 404 ) );
+				}
+				$binary = Receipt::binary( $order, $payment );
+				$name   = 'ultrafact-receipt-' . $order['public_number'] . '-' . $payment_id . '.pdf';
+			} elseif ( 'contract' === $kind ) {
 				if ( ! in_array( $order['status'], array( 'paid', 'deposit' ), true ) ) {
 					$this->discardBuffers();
 					wp_die( esc_html__( 'قرارداد بعد از تأیید پرداخت ساخته می‌شود.', 'ultrafact' ), '', array( 'response' => 403 ) );
@@ -85,6 +166,7 @@ final class Callbacks {
 		}
 
 		nocache_headers();
+		header( 'Cache-Control: private, no-store' );
 		header( 'Content-Type: application/pdf' );
 		header( 'Content-Disposition: inline; filename="' . $name . '"' );
 		header( 'Content-Length: ' . strlen( $binary ) );

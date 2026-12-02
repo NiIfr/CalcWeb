@@ -98,6 +98,9 @@ final class Store {
 				'token'             => (string) ( $data['token'] ?? '' ),
 				'status'            => (string) ( $data['status'] ?? 'quote' ),
 				'payment_mode'      => (string) ( $data['payment_mode'] ?? '' ),
+				'parent_id'         => (int) ( $data['parent_id'] ?? 0 ),
+				'phone'             => (string) ( $data['phone'] ?? '' ),
+				'valid_until'       => (string) ( $data['valid_until'] ?? '' ),
 				'customer_json'     => wp_json_encode( $data['customer'] ?? array() ),
 				'answers_json'      => wp_json_encode( $data['answers'] ?? array() ),
 				'pricing_json'      => wp_json_encode( $data['pricing'] ?? array() ),
@@ -126,10 +129,13 @@ final class Store {
 		global $wpdb;
 
 		$row = array( 'updated_at' => self::now() );
-		foreach ( array( 'status', 'payment_mode', 'public_number' ) as $key ) {
+		foreach ( array( 'status', 'payment_mode', 'public_number', 'phone', 'valid_until' ) as $key ) {
 			if ( array_key_exists( $key, $data ) ) {
 				$row[ $key ] = (string) $data[ $key ];
 			}
+		}
+		if ( array_key_exists( 'parent_id', $data ) ) {
+			$row['parent_id'] = (int) $data['parent_id'];
 		}
 		if ( array_key_exists( 'contract_accepted', $data ) ) {
 			$row['contract_accepted'] = empty( $data['contract_accepted'] ) ? 0 : 1;
@@ -266,11 +272,34 @@ final class Store {
 		$stale   = ( new \DateTimeImmutable( '@' . ( time() - 90 ) ) )->setTimezone( $zone )->format( 'Y-m-d H:i:s' );
 		$updated = $wpdb->query(
 			$wpdb->prepare(
-				'UPDATE ' . self::table( 'payments' ) . " SET status = 'verifying', updated_at = %s WHERE id = %d AND ( status IN ('pending','failed','review') OR ( status = 'verifying' AND updated_at < %s ) )",
+				'UPDATE ' . self::table( 'payments' ) . " SET status = 'verifying', updated_at = %s WHERE id = %d AND ( status IN ('pending','failed','review','reconcile') OR ( status = 'verifying' AND updated_at < %s ) )",
 				$now,
 				$id,
 				$stale
 			)
+		);
+
+		return DbTransaction::oneRow( $updated );
+	}
+
+	/**
+	 * Keep a gateway confirmation that could not be saved, so the next return can retry it.
+	 *
+	 * @param array<string,mixed> $raw Gateway result.
+	 */
+	public static function markReconcile( int $id, array $raw ): bool {
+		global $wpdb;
+
+		$updated = $wpdb->update(
+			self::table( 'payments' ),
+			array(
+				'status'     => 'reconcile',
+				'raw_json'   => wp_json_encode( $raw ),
+				'updated_at' => self::now(),
+			),
+			array( 'id' => $id ),
+			array( '%s', '%s', '%s' ),
+			array( '%d' )
 		);
 
 		return DbTransaction::oneRow( $updated );
@@ -469,6 +498,9 @@ final class Store {
 			'token'             => (string) $row['token'],
 			'status'            => (string) $row['status'],
 			'payment_mode'      => (string) $row['payment_mode'],
+			'parent_id'         => (int) ( $row['parent_id'] ?? 0 ),
+			'phone'             => (string) ( $row['phone'] ?? '' ),
+			'valid_until'       => (string) ( $row['valid_until'] ?? '' ),
 			'customer'          => json_decode( (string) $row['customer_json'], true ) ?: array(),
 			'answers'           => json_decode( (string) $row['answers_json'], true ) ?: array(),
 			'pricing'           => json_decode( (string) $row['pricing_json'], true ) ?: array(),

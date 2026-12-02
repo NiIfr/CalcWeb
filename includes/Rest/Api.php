@@ -7,6 +7,7 @@
 
 namespace UltraFact\Rest;
 
+use UltraFact\Notifier;
 use UltraFact\Options;
 use UltraFact\Payments\Checkout;
 use UltraFact\Payments\SnappPay;
@@ -182,8 +183,11 @@ final class Api {
 			return $rate_error;
 		}
 
-		$order = Quotes::persist( $prepared, 'quote', '', false );
-		return rest_ensure_response( Quotes::present( $order ) );
+		$order    = Quotes::persist( $prepared, 'quote', '', false );
+		Notifier::proforma( $order );
+		$response = rest_ensure_response( Quotes::present( $order ) );
+		$response->header( 'Cache-Control', 'private, no-store' );
+		return $response;
 	}
 
 	/**
@@ -230,7 +234,9 @@ final class Api {
 		$fresh = Store::findOrder( (int) $order['id'] );
 		$body  = Quotes::present( $fresh ?? $order );
 		$body['redirect'] = $result['redirect'];
-		return rest_ensure_response( $body );
+		$response         = rest_ensure_response( $body );
+		$response->header( 'Cache-Control', 'private, no-store' );
+		return $response;
 	}
 
 	/**

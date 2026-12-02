@@ -10,6 +10,7 @@ define( 'ABSPATH', __DIR__ );
 require dirname( __DIR__ ) . '/includes/Money.php';
 require dirname( __DIR__ ) . '/includes/Pricer.php';
 require dirname( __DIR__ ) . '/includes/Documents.php';
+require dirname( __DIR__ ) . '/includes/Ledger.php';
 require dirname( __DIR__ ) . '/includes/Payments/GatewayAmount.php';
 require dirname( __DIR__ ) . '/includes/Payments/ReturnMatcher.php';
 require dirname( __DIR__ ) . '/includes/Payments/Settlement.php';
@@ -242,9 +243,10 @@ $second = Settlement::apply(
 	success( 'NEWREF', 100000 )
 );
 check( 'verified' === row( $second['payments'], 1 )['status'] && 'verified' === row( $second['payments'], 2 )['status'], 'both confirmed payments are kept' );
-check( '111' === $second['order']['pricing']['transaction_id'], 'the first confirmation stays on the order' );
-check( 100000 === (int) $second['order']['pricing']['paid_toman'], 'the second confirmation does not replace the amount' );
-check( isset( $second['order']['pricing']['review'] ), 'two confirmations are flagged for review' );
+check( 'paid' === $second['order']['status'], 'extra payment still leaves the order settled' );
+check( 200000 === (int) $second['order']['pricing']['paid_toman'], 'effective payments are added together' );
+check( 0 === (int) $second['order']['pricing']['remaining_toman'], 'balance does not go below zero' );
+check( str_contains( (string) ( $second['order']['pricing']['review'] ?? '' ), 'بیشتر از مبلغ' ), 'overpayment is kept for review' );
 
 $snapp_old = payment( array( 'id' => 5, 'gateway' => 'snapp', 'mode' => 'snapp', 'authority' => 'TOKEN5' ) );
 $snapp_new = payment( array( 'id' => 6, 'gateway' => 'snapp', 'mode' => 'snapp', 'authority' => 'TOKEN6' ) );

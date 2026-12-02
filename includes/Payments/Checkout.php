@@ -29,10 +29,21 @@ final class Checkout {
 			return new \WP_Error( 'ultrafact_mode', 'روش پرداخت شناخته نیست.', array( 'status' => 400 ) );
 		}
 
-		$pricing = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
+		$pricing  = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
+		$payments = Store::paymentsForOrder( (int) $order['id'] );
+		$quoted   = \UltraFact\Attempt::quote( $mode, $order, $payments, time(), (int) \UltraFact\Options::all()['validity_days'] );
+		if ( ! $quoted['ok'] ) {
+			$data = array( 'status' => 409 );
+			if ( 'ultrafact_expired' === $quoted['code'] ) {
+				$data['form']      = \UltraFact\OrderLink::form();
+				$quoted['message'] .= ' ' . $data['form'];
+			}
+			return new \WP_Error( $quoted['code'], $quoted['message'], $data );
+		}
+		$pricing['remaining_toman'] = \UltraFact\Ledger::remaining( $order, $payments );
 		$amounts = GatewayAmount::fromOrder( $gateway, $mode, $pricing );
-		if ( $amounts['toman'] < 1000 ) {
-			return new \WP_Error( 'ultrafact_amount', 'مبلغ قابل پرداخت باید حداقل ۱۰۰۰ تومان باشد. قیمت پایه را در تنظیمات بررسی کن.', array( 'status' => 400 ) );
+		if ( $amounts['toman'] !== $quoted['toman'] ) {
+			return new \WP_Error( 'ultrafact_amount', 'مبلغ این تلاش با ماندهٔ سفارش یکی نیست.', array( 'status' => 409 ) );
 		}
 
 		$payment_id = Store::insertPayment(
@@ -123,8 +134,12 @@ final class Checkout {
 		$order    = Store::orderByToken( $token ) ?? $order;
 		$payments = Store::paymentsForOrder( (int) $order['id'] );
 		$payment  = Store::findPayment( (int) $payment['id'] ) ?? $payment;
-		$verdict  = self::verdict( $gateway, $payment, $callback, (string) $match['reason'] );
-		self::commit( $order, $payments, Settlement::apply( $order, $payments, $callback, $verdict ) );
+		$stored   = Recovery::fromPayment( $payment );
+		$verdict  = is_array( $stored ) ? $stored : self::verdict( $gateway, $payment, $callback, (string) $match['reason'] );
+		$state    = Settlement::apply( $order, $payments, $callback, $verdict );
+		if ( ! self::commit( $order, $payments, $state ) && 'success' === (string) ( $verdict['outcome'] ?? '' ) ) {
+			Store::markReconcile( (int) $payment['id'], Recovery::remember( $verdict ) );
+		}
 		self::redirect( $token );
 	}
 
@@ -275,7 +290,7 @@ final class Checkout {
 	 * @param array<int,array<string,mixed>>          $before_payments Payments before the decision.
 	 * @param array{action:string,order:array<string,mixed>,payments:array<int,array<string,mixed>>} $state Decision.
 	 */
-	private static function commit( array $before_order, array $before_payments, array $state ): void {
+	private static function commit( array $before_order, array $before_payments, array $state ): bool {
 		$patches = array();
 		foreach ( $state['payments'] as $payment ) {
 			$previous = null;
@@ -304,6 +319,11 @@ final class Checkout {
 			if ( in_array( (string) $state['order']['status'], array( 'paid', 'deposit' ), true ) && empty( $next_pricing['paid_at'] ) ) {
 				$next_pricing['paid_at'] = current_time( 'mysql' );
 			}
+			$due_days = (int) \UltraFact\Options::all()['balance_due_days'];
+			if ( $due_days > 0 && (int) ( $next_pricing['remaining_toman'] ?? 0 ) >= 1000 && empty( $next_pricing['due_on'] ) ) {
+				$zone = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+				$next_pricing['due_on'] = ( new \DateTimeImmutable( 'now', $zone ) )->modify( '+' . $due_days . ' days' )->format( 'Y-m-d' );
+			}
 			$order_patch = array(
 				'status'       => (string) $state['order']['status'],
 				'payment_mode' => (string) ( $state['order']['payment_mode'] ?? $before_order['payment_mode'] ?? '' ),
@@ -312,10 +332,26 @@ final class Checkout {
 		}
 
 		if ( array() === $patches && null === $order_patch ) {
-			return;
+			return true;
 		}
 
-		Store::commitSettlement( $patches, (int) $before_order['id'], $order_patch );
+		$saved = Store::commitSettlement( $patches, (int) $before_order['id'], $order_patch );
+		if ( $saved ) {
+			foreach ( $state['payments'] as $payment ) {
+				$previous = null;
+				foreach ( $before_payments as $row ) {
+					if ( (int) $row['id'] === (int) $payment['id'] ) {
+						$previous = $row;
+						break;
+					}
+				}
+				if ( 'verified' === (string) $payment['status'] && ( ! is_array( $previous ) || 'verified' !== (string) $previous['status'] ) ) {
+					\UltraFact\Notifier::payment( $state['order'], $payment );
+					\UltraFact\Outbox::sync( $state['order'] );
+				}
+			}
+		}
+		return $saved;
 	}
 
 	/**
@@ -394,7 +430,7 @@ final class Checkout {
 	}
 
 	private static function gatewayFor( string $mode ): string {
-		if ( in_array( $mode, array( 'full', 'deposit' ), true ) ) {
+		if ( in_array( $mode, array( 'full', 'deposit', 'balance' ), true ) ) {
 			return 'zarinpal';
 		}
 		if ( in_array( $mode, array( 'snapp', 'digipay' ), true ) ) {

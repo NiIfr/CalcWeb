@@ -7,7 +7,7 @@
 
 namespace UltraFact\Payments;
 
-use UltraFact\Documents;
+use UltraFact\Ledger;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -99,7 +99,7 @@ final class Settlement {
 			if ( '' !== $stored_ref && '' !== $ref && $stored_ref !== $ref ) {
 				return self::reviewOrder( $order, $payments, 'شماره پیگیری جدید با پرداخت تأییدشده فرق دارد و جایگزین نشد.' );
 			}
-			return self::recover( $order, $payments, $payment );
+			return self::recover( $order, $payments );
 		}
 
 		$payment['status']         = 'verified';
@@ -107,36 +107,21 @@ final class Settlement {
 		$payment['ref_id']         = $ref;
 		$payment['raw']            = is_array( $verdict['raw'] ?? null ) ? $verdict['raw'] : array();
 		$payments                  = self::replace( $payments, $payment );
-
-		$verified_rows = self::verifiedFor( $payments, (int) $order['id'] );
-		$earliest      = $verified_rows[0] ?? $payment;
-
-		if ( (int) $earliest['id'] !== (int) $payment['id'] ) {
-			$state = self::recover( $order, $payments, $earliest );
-			$state['action'] = 'discrepancy';
-			$state['order']  = self::withReview( $state['order'], 'بیش از یک پرداخت تأیید شده است و نیاز به بررسی دارد.' );
+		$state                     = self::recover( $order, $payments );
+		if ( 'ignore' === $state['action'] ) {
 			return $state;
 		}
-
-		return array(
-			'action'   => 'applied',
-			'order'    => self::settle( $order, $payment, count( $verified_rows ) > 1 ),
-			'payments' => $payments,
-		);
+		$state['action'] = Ledger::paid( $payments, (int) $order['id'] ) > Ledger::agreed( $order ) ? 'discrepancy' : 'applied';
+		return $state;
 	}
 
 	/**
 	 * @param array<string,mixed>            $order Order.
 	 * @param array<int,array<string,mixed>> $payments Payments.
-	 * @param array<string,mixed>            $payment Confirmed payment.
 	 * @return array{action:string,order:array<string,mixed>,payments:array<int,array<string,mixed>>}
 	 */
-	private static function recover( array $order, array $payments, array $payment ): array {
-		$verified_rows = self::verifiedFor( $payments, (int) $order['id'] );
-		$earliest      = $verified_rows[0] ?? $payment;
-		$multiple      = count( $verified_rows ) > 1;
-
-		if ( self::reflects( $order, $earliest ) && ! $multiple ) {
+	private static function recover( array $order, array $payments ): array {
+		if ( self::reflects( $order, $payments ) ) {
 			return array(
 				'action'   => 'ignore',
 				'order'    => $order,
@@ -144,18 +129,16 @@ final class Settlement {
 			);
 		}
 
-		if ( self::reflects( $order, $earliest ) && $multiple ) {
-			return array(
-				'action'   => 'discrepancy',
-				'order'    => self::withReview( $order, 'بیش از یک پرداخت تأیید شده است و نیاز به بررسی دارد.' ),
-				'payments' => $payments,
-			);
-		}
+		$projected = Ledger::project( $order, $payments );
+		$latest    = Ledger::effective( $payments, (int) $order['id'] );
+		$mode      = $latest ? (string) $latest[ count( $latest ) - 1 ]['mode'] : (string) ( $order['payment_mode'] ?? '' );
+		$order['status']       = $projected['status'];
+		$order['payment_mode'] = $mode;
+		$order['pricing']      = $projected['pricing'];
 
-		$settled = self::settle( $order, $earliest, $multiple );
 		return array(
-			'action'   => $multiple ? 'discrepancy' : 'recovered',
-			'order'    => $settled,
+			'action'   => 'recovered',
+			'order'    => $order,
 			'payments' => $payments,
 		);
 	}
@@ -176,7 +159,7 @@ final class Settlement {
 
 		$confirmed = self::verifiedFor( $payments, (int) $order['id'] );
 		if ( $confirmed ) {
-			$state           = self::recover( $order, $payments, $confirmed[0] );
+			$state           = self::recover( $order, $payments );
 			$state['action'] = 'ignore_late';
 			return $state;
 		}
@@ -214,48 +197,24 @@ final class Settlement {
 	 * @param array<string,mixed> $payment Settling payment.
 	 * @return array<string,mixed>
 	 */
-	private static function settle( array $order, array $payment, bool $multiple ): array {
-		$pricing = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
-		$total   = (int) ( $pricing['total_toman'] ?? 0 );
-		$paid    = (int) $payment['verified_toman'];
-		$mode    = (string) $payment['mode'];
-
-		$pricing['paid_toman']      = $paid;
-		$pricing['remaining_toman'] = max( 0, $total - $paid );
-		$pricing['transaction_id']  = (string) $payment['ref_id'];
-		$pricing['gateway']         = (string) $payment['gateway'];
-		$pricing['gateway_label']   = Documents::gateway( (string) $payment['gateway'] );
-		$pricing['mode_label']      = Documents::mode( $mode );
-		$pricing['payment_id']      = (int) $payment['id'];
-		$pricing['installment_note'] = in_array( $mode, array( 'snapp', 'digipay' ), true )
-			? 'مبلغ کل به درگاه اقساط ارسال شد و قسط‌بندی را خود درگاه انجام می‌دهد.'
-			: '';
-
-		if ( $multiple ) {
-			$pricing['review'] = 'بیش از یک پرداخت تأیید شده است و نیاز به بررسی دارد.';
-		}
-
-		$order['payment_mode'] = $mode;
-		$order['status']       = ( 'deposit' === $mode && $paid < $total ) ? 'deposit' : 'paid';
-		$order['pricing']      = $pricing;
-
-		return $order;
-	}
-
 	/**
-	 * @param array<string,mixed> $order Order.
-	 * @param array<string,mixed> $payment Payment.
+	 * @param array<string,mixed>            $order Order.
+	 * @param array<int,array<string,mixed>> $payments Payments.
 	 */
-	private static function reflects( array $order, array $payment ): bool {
+	private static function reflects( array $order, array $payments ): bool {
+		$projected = Ledger::project( $order, $payments );
 		if ( ! in_array( (string) $order['status'], array( 'paid', 'deposit' ), true ) ) {
+			return false;
+		}
+		if ( (string) $order['status'] !== $projected['status'] ) {
 			return false;
 		}
 
 		$pricing = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
 
-		return (int) ( $pricing['paid_toman'] ?? -1 ) === (int) $payment['verified_toman']
-			&& (string) ( $pricing['transaction_id'] ?? '' ) === (string) $payment['ref_id']
-			&& (int) ( $pricing['payment_id'] ?? 0 ) === (int) $payment['id'];
+		return (int) ( $pricing['paid_toman'] ?? -1 ) === $projected['paid']
+			&& (int) ( $pricing['remaining_toman'] ?? -1 ) === $projected['remaining']
+			&& (string) ( $pricing['transaction_id'] ?? '' ) === (string) ( $projected['pricing']['transaction_id'] ?? '' );
 	}
 
 	/**

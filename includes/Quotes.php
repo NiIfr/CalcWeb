@@ -82,13 +82,25 @@ final class Quotes {
 	 * @return array<string,mixed>
 	 */
 	public static function persist( array $prepared, string $status, string $mode, bool $accepted ): array {
+		$pricing = is_array( $prepared['pricing'] ?? null ) ? $prepared['pricing'] : array();
+		$phone   = Phone::local( (string) ( $prepared['customer']['phone'] ?? '' ) );
+		$until   = (string) ( $prepared['order']['valid_until'] ?? ( $pricing['valid_until'] ?? '' ) );
+		if ( '' === $until ) {
+			$days  = max( 1, (int) Options::all()['validity_days'] );
+			$zone  = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+			$until = ( new \DateTimeImmutable( 'now', $zone ) )->modify( '+' . $days . ' days' )->format( 'Y-m-d H:i:s' );
+		}
+		$pricing['valid_until'] = $until;
+
 		$data = array(
 			'status'            => $status,
 			'payment_mode'      => $mode,
 			'customer'          => $prepared['customer'],
 			'answers'           => $prepared['answers'],
-			'pricing'           => $prepared['pricing'],
+			'pricing'           => $pricing,
 			'contract_accepted' => $accepted,
+			'phone'             => $phone,
+			'valid_until'       => $until,
 		);
 
 		if ( ! empty( $prepared['order']['id'] ) ) {
