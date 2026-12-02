@@ -29,10 +29,16 @@ final class Checkout {
 			return new \WP_Error( 'ultrafact_mode', 'روش پرداخت شناخته نیست.', array( 'status' => 400 ) );
 		}
 
-		$pricing = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
+		$pricing  = is_array( $order['pricing'] ?? null ) ? $order['pricing'] : array();
+		$payments = Store::paymentsForOrder( (int) $order['id'] );
+		$quoted   = \UltraFact\Attempt::quote( $mode, $order, $payments, time(), (int) \UltraFact\Options::all()['validity_days'] );
+		if ( ! $quoted['ok'] ) {
+			return new \WP_Error( $quoted['code'], $quoted['message'], array( 'status' => 409 ) );
+		}
+		$pricing['remaining_toman'] = \UltraFact\Ledger::remaining( $order, $payments );
 		$amounts = GatewayAmount::fromOrder( $gateway, $mode, $pricing );
-		if ( $amounts['toman'] < 1000 ) {
-			return new \WP_Error( 'ultrafact_amount', 'مبلغ قابل پرداخت باید حداقل ۱۰۰۰ تومان باشد. قیمت پایه را در تنظیمات بررسی کن.', array( 'status' => 400 ) );
+		if ( $amounts['toman'] !== $quoted['toman'] ) {
+			return new \WP_Error( 'ultrafact_amount', 'مبلغ این تلاش با ماندهٔ سفارش یکی نیست.', array( 'status' => 409 ) );
 		}
 
 		$payment_id = Store::insertPayment(
@@ -123,8 +129,12 @@ final class Checkout {
 		$order    = Store::orderByToken( $token ) ?? $order;
 		$payments = Store::paymentsForOrder( (int) $order['id'] );
 		$payment  = Store::findPayment( (int) $payment['id'] ) ?? $payment;
-		$verdict  = self::verdict( $gateway, $payment, $callback, (string) $match['reason'] );
-		self::commit( $order, $payments, Settlement::apply( $order, $payments, $callback, $verdict ) );
+		$stored   = Recovery::fromPayment( $payment );
+		$verdict  = is_array( $stored ) ? $stored : self::verdict( $gateway, $payment, $callback, (string) $match['reason'] );
+		$state    = Settlement::apply( $order, $payments, $callback, $verdict );
+		if ( ! self::commit( $order, $payments, $state ) && 'success' === (string) ( $verdict['outcome'] ?? '' ) ) {
+			Store::markReconcile( (int) $payment['id'], Recovery::remember( $verdict ) );
+		}
 		self::redirect( $token );
 	}
 
@@ -275,7 +285,7 @@ final class Checkout {
 	 * @param array<int,array<string,mixed>>          $before_payments Payments before the decision.
 	 * @param array{action:string,order:array<string,mixed>,payments:array<int,array<string,mixed>>} $state Decision.
 	 */
-	private static function commit( array $before_order, array $before_payments, array $state ): void {
+	private static function commit( array $before_order, array $before_payments, array $state ): bool {
 		$patches = array();
 		foreach ( $state['payments'] as $payment ) {
 			$previous = null;
@@ -312,10 +322,10 @@ final class Checkout {
 		}
 
 		if ( array() === $patches && null === $order_patch ) {
-			return;
+			return true;
 		}
 
-		Store::commitSettlement( $patches, (int) $before_order['id'], $order_patch );
+		return Store::commitSettlement( $patches, (int) $before_order['id'], $order_patch );
 	}
 
 	/**
@@ -394,7 +404,7 @@ final class Checkout {
 	}
 
 	private static function gatewayFor( string $mode ): string {
-		if ( in_array( $mode, array( 'full', 'deposit' ), true ) ) {
+		if ( in_array( $mode, array( 'full', 'deposit', 'balance' ), true ) ) {
 			return 'zarinpal';
 		}
 		if ( in_array( $mode, array( 'snapp', 'digipay' ), true ) ) {
