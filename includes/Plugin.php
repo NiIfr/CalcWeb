@@ -38,6 +38,8 @@ final class Plugin {
 		( new Rest\Api() )->hooks();
 		add_action( 'init', array( self::class, 'schedule' ) );
 		add_action( 'ultrafact_daily', array( Notifier::class, 'remind' ) );
+		add_action( 'ultrafact_daily', array( Outbox::class, 'catchUp' ) );
+		add_action( 'ultrafact_daily', array( Outbox::class, 'push' ) );
 	}
 
 	/**

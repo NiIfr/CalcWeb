@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const DB_VERSION = '4';
+	public const DB_VERSION = '5';
 
 	/**
 	 * Install when the stored schema version is older.
@@ -41,6 +41,7 @@ final class Installer {
 		$consults = Store::table( 'consultations' );
 		$gates    = Store::table( 'gates' );
 		$messages = Store::table( 'messages' );
+		$outbox   = Store::table( 'outbox' );
 
 		dbDelta(
 			"CREATE TABLE {$forms} (
@@ -159,6 +160,24 @@ final class Installer {
 				PRIMARY KEY  (id),
 				UNIQUE KEY event_key (event_key),
 				KEY order_id (order_id)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$outbox} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				event_key varchar(191) NOT NULL DEFAULT '',
+				kind varchar(20) NOT NULL DEFAULT '',
+				payload_json longtext NULL,
+				status varchar(20) NOT NULL DEFAULT 'pending',
+				attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+				last_error text NULL,
+				created_at datetime NOT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY event_key (event_key),
+				KEY status (status)
 			) {$charset};"
 		);
 

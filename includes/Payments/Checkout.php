@@ -347,6 +347,7 @@ final class Checkout {
 				}
 				if ( 'verified' === (string) $payment['status'] && ( ! is_array( $previous ) || 'verified' !== (string) $previous['status'] ) ) {
 					\UltraFact\Notifier::payment( $state['order'], $payment );
+					\UltraFact\Outbox::sync( $state['order'] );
 				}
 			}
 		}

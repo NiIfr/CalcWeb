@@ -9,6 +9,7 @@ namespace UltraFact\Frontend;
 
 use UltraFact\Access;
 use UltraFact\Options;
+use UltraFact\OrderLink;
 use UltraFact\Payments\Checkout;
 use UltraFact\Pdf\Agreement;
 use UltraFact\Pdf\Invoice;
@@ -119,7 +120,7 @@ final class Callbacks {
 			wp_die( esc_html__( 'فایل پیدا نشد.', 'ultrafact' ), '', array( 'response' => 404 ) );
 		}
 		if ( ! Access::allows( $order ) ) {
-			wp_safe_redirect( add_query_arg( 'ultrafact_order', rawurlencode( $token ), home_url( '/' ) ) );
+			wp_safe_redirect( OrderLink::url( $order ) );
 			exit;
 		}
 		nocache_headers();
@@ -165,6 +166,7 @@ final class Callbacks {
 		}
 
 		nocache_headers();
+		header( 'Cache-Control: private, no-store' );
 		header( 'Content-Type: application/pdf' );
 		header( 'Content-Disposition: inline; filename="' . $name . '"' );
 		header( 'Content-Length: ' . strlen( $binary ) );

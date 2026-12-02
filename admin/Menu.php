@@ -9,6 +9,7 @@ namespace UltraFact\Admin;
 
 use UltraFact\Documents;
 use UltraFact\Options;
+use UltraFact\Outbox;
 use UltraFact\Quotes;
 use UltraFact\Rates;
 use UltraFact\Store;
@@ -84,6 +85,28 @@ final class Menu {
 			<p>شورت‌کد را در برگهٔ سفارش بگذار.</p>
 			<code class="uf-code">[ultrafact id="<?php echo esc_html( (string) $first ); ?>"]</code>
 			<p class="uf-help">اگر برگه با المنتور یا افزونهٔ کش ذخیره می‌شود، آن برگه را از کش صفحه مستثنی کن. اگر نسخهٔ کش‌شده باز شود، فرم یک نشست تازه می‌گیرد و انتخاب‌های داخل فرم پاک نمی‌شوند.</p>
+		</section>
+		<section class="uf-panel">
+			<h2>ارسال‌های مانده به CRM</h2>
+			<?php $pending = Outbox::unresolved(); ?>
+			<?php if ( ! $pending ) : ?>
+				<p>مورد حل‌نشده‌ای نیست.</p>
+			<?php else : ?>
+				<table class="uf-table">
+					<thead><tr><th>سفارش</th><th>رویداد</th><th>وضعیت</th><th>تلاش</th><th>علت</th></tr></thead>
+					<tbody>
+					<?php foreach ( $pending as $row ) : ?>
+						<tr>
+							<td><?php echo (int) $row['order_id']; ?></td>
+							<td><?php echo esc_html( (string) $row['event_key'] ); ?></td>
+							<td><?php echo esc_html( (string) $row['status'] ); ?></td>
+							<td><?php echo (int) $row['attempts']; ?></td>
+							<td><?php echo esc_html( (string) $row['last_error'] ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
 		</section>
 		<?php
 		$this->close();
