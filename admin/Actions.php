@@ -8,7 +8,10 @@
 namespace UltraFact\Admin;
 
 use UltraFact\Defaults;
+use UltraFact\Notifier;
 use UltraFact\Options;
+use UltraFact\Phone;
+use UltraFact\Supplement;
 use UltraFact\Payments\DigiPay;
 use UltraFact\Payments\SnappPay;
 use UltraFact\Payments\Zarinpal;
@@ -35,6 +38,7 @@ final class Actions {
 		add_action( 'admin_post_ultrafact_new_contract', array( $this, 'newContract' ) );
 		add_action( 'admin_post_ultrafact_save_contract', array( $this, 'saveContract' ) );
 		add_action( 'admin_post_ultrafact_delete_contract', array( $this, 'deleteContract' ) );
+		add_action( 'admin_post_ultrafact_supplement', array( $this, 'supplement' ) );
 	}
 
 	/**
@@ -57,6 +61,9 @@ final class Actions {
 			'manual_rate'           => max( 0, (float) ( $_POST['manual_rate'] ?? 0 ) ),
 			'navasan_api_key'       => isset( $_POST['navasan_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['navasan_api_key'] ) ) : '',
 			'validity_days'         => max( 1, (int) ( $_POST['validity_days'] ?? 7 ) ),
+			'balance_due_days'      => max( 0, (int) ( $_POST['balance_due_days'] ?? 0 ) ),
+			'order_page_id'         => max( 0, (int) ( $_POST['order_page_id'] ?? 0 ) ),
+			'form_page_id'          => max( 0, (int) ( $_POST['form_page_id'] ?? 0 ) ),
 			'invoice_notes'         => isset( $_POST['invoice_notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['invoice_notes'] ) ) : Defaults::notes(),
 			'company_name'          => isset( $_POST['company_name'] ) ? sanitize_text_field( wp_unslash( $_POST['company_name'] ) ) : '',
 			'company_site'          => isset( $_POST['company_site'] ) ? esc_url_raw( wp_unslash( $_POST['company_site'] ) ) : '',
@@ -195,6 +202,49 @@ final class Actions {
 		$this->guard( 'ultrafact_delete_contract' );
 		Store::deleteContract( isset( $_POST['contract_id'] ) ? (int) $_POST['contract_id'] : 0 );
 		$this->back( 'ultrafact-contracts', 'قالب حذف شد.' );
+	}
+
+	/**
+	 * Extra work during a project. The original order keeps its amount.
+	 */
+	public function supplement(): void {
+		$this->guard( 'ultrafact_supplement' );
+		$parent = Store::findOrder( isset( $_POST['order_id'] ) ? (int) $_POST['order_id'] : 0 );
+		if ( ! $parent || (int) ( $parent['parent_id'] ?? 0 ) > 0 ) {
+			$this->back( 'ultrafact-orders', 'پیش‌فاکتور تکمیلی فقط روی سفارش اصلی ساخته می‌شود.' );
+		}
+
+		$toman = (int) preg_replace( '/\D+/', '', (string) ( $_POST['amount'] ?? '0' ) );
+		$label = isset( $_POST['label'] ) ? sanitize_text_field( wp_unslash( $_POST['label'] ) ) : '';
+		if ( $toman < 1000 ) {
+			$this->back( 'ultrafact-orders', 'مبلغ تکمیلی باید حداقل ۱۰۰۰ تومان باشد.' );
+		}
+
+		$built   = Supplement::pricing( $parent, $label, $toman );
+		$days    = max( 1, (int) Options::all()['validity_days'] );
+		$zone    = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+		$until   = ( new \DateTimeImmutable( 'now', $zone ) )->modify( '+' . $days . ' days' )->format( 'Y-m-d H:i:s' );
+		$pricing = $built['pricing'];
+		$pricing['valid_until'] = $until;
+		$id      = Store::insertOrder(
+			array(
+				'form_id'     => (int) $parent['form_id'],
+				'token'       => bin2hex( random_bytes( 16 ) ),
+				'status'      => 'quote',
+				'parent_id'   => (int) $parent['id'],
+				'phone'       => Phone::local( (string) ( $parent['phone'] ?? ( $parent['customer']['phone'] ?? '' ) ) ),
+				'valid_until' => $until,
+				'customer'    => $parent['customer'],
+				'answers'     => $parent['answers'],
+				'pricing'     => $pricing,
+			)
+		);
+		$child = Store::findOrder( $id );
+		if ( $child ) {
+			Notifier::proforma( $child );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=ultrafact-orders&order=' . $id . '&uf_notice=' . rawurlencode( 'پیش‌فاکتور تکمیلی ساخته شد.' ) ) );
+		exit;
 	}
 
 	/**

@@ -25,6 +25,7 @@ final class Shortcode {
 	public function hooks(): void {
 		add_action( 'wp_enqueue_scripts', array( $this, 'registerAssets' ) );
 		add_shortcode( 'ultrafact', array( $this, 'render' ) );
+		add_shortcode( 'ultrafact_order', array( OrderPage::class, 'shortcode' ) );
 	}
 
 	/**

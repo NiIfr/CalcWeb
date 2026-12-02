@@ -180,6 +180,14 @@ final class Menu {
 			echo '<p>معادل دلاری، فقط پیشخوان: ' . esc_html( (string) ( $order['pricing']['total_usd'] ?? 0 ) ) . ' دلار، هر دلار '
 				. esc_html( number_format( (float) ( $order['pricing']['rate'] ?? 0 ) ) ) . ' تومان</p>';
 			echo '<p><a class="uf-button" href="' . esc_url( Quotes::fileUrl( 'invoice', (string) $order['token'] ) ) . '">فاکتور</a></p>';
+			if ( (int) ( $order['parent_id'] ?? 0 ) < 1 ) {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="uf-form">';
+				wp_nonce_field( 'ultrafact_supplement' );
+				echo '<input type="hidden" name="action" value="ultrafact_supplement"><input type="hidden" name="order_id" value="' . (int) $order['id'] . '">';
+				echo '<h3>پیش‌فاکتور تکمیلی</h3><label>شرح<input name="label"></label><label>مبلغ تومان<input name="amount" inputmode="numeric"></label><button class="uf-button" type="submit">صدور</button></form>';
+			} else {
+				echo '<p>این برگ به سفارش اصلی ' . (int) $order['parent_id'] . ' وصل است و مبلغ آن سفارش را عوض نمی‌کند.</p>';
+			}
 			foreach ( $payments as $payment ) {
 				echo '<details class="uf-panel"><summary>' . esc_html( Documents::gateway( (string) $payment['gateway'] ) ) . ' — ' . esc_html( (string) $payment['status'] ) . ' — ' . esc_html( (string) $payment['ref_id'] ) . '</summary><pre>' . esc_html( (string) wp_json_encode( $payment['raw'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) ) . '</pre></details>';
 			}
@@ -293,6 +301,10 @@ final class Menu {
 				<label>تلفن<input name="company_phone" value="<?php echo esc_attr( (string) $settings['company_phone'] ); ?>"></label>
 				<label>آدرس<input name="company_address" value="<?php echo esc_attr( (string) $settings['company_address'] ); ?>"></label>
 				<label>اعتبار پیش‌فاکتور، روز<input type="number" min="1" name="validity_days" value="<?php echo esc_attr( (string) $settings['validity_days'] ); ?>"></label>
+				<label>مهلت مانده بعد از بیعانه، روز. صفر یعنی یادآوری ندارد<input type="number" min="0" name="balance_due_days" value="<?php echo esc_attr( (string) $settings['balance_due_days'] ); ?>"></label>
+				<label>شناسهٔ برگهٔ پیگیری سفارش<input type="number" min="0" name="order_page_id" value="<?php echo esc_attr( (string) $settings['order_page_id'] ); ?>"></label>
+				<label>شناسهٔ برگهٔ فرم تازه<input type="number" min="0" name="form_page_id" value="<?php echo esc_attr( (string) $settings['form_page_id'] ); ?>"></label>
+				<p class="uf-help">برگهٔ پیگیری شورت‌کد [ultrafact_order] را دارد و قالب همان خروجی پلاگین را نشان می‌دهد. برگهٔ فرم تازه شورت‌کد [ultrafact id="…"] است. اگر شناسهٔ پیگیری خالی باشد، پیوند /?ultrafact_order=توکن خود پلاگین صفحه را می‌سازد.</p>
 				<label>نکات ثابت<textarea name="invoice_notes" rows="5"><?php echo esc_textarea( (string) $settings['invoice_notes'] ); ?></textarea></label>
 				<label>لوگوی فاکتور<input type="file" name="logo" accept="image/*"></label>
 				<?php if ( ! empty( $settings['logo_id'] ) ) : ?>

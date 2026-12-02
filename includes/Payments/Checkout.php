@@ -33,7 +33,12 @@ final class Checkout {
 		$payments = Store::paymentsForOrder( (int) $order['id'] );
 		$quoted   = \UltraFact\Attempt::quote( $mode, $order, $payments, time(), (int) \UltraFact\Options::all()['validity_days'] );
 		if ( ! $quoted['ok'] ) {
-			return new \WP_Error( $quoted['code'], $quoted['message'], array( 'status' => 409 ) );
+			$data = array( 'status' => 409 );
+			if ( 'ultrafact_expired' === $quoted['code'] ) {
+				$data['form']      = \UltraFact\OrderLink::form();
+				$quoted['message'] .= ' ' . $data['form'];
+			}
+			return new \WP_Error( $quoted['code'], $quoted['message'], $data );
 		}
 		$pricing['remaining_toman'] = \UltraFact\Ledger::remaining( $order, $payments );
 		$amounts = GatewayAmount::fromOrder( $gateway, $mode, $pricing );
@@ -314,6 +319,11 @@ final class Checkout {
 			if ( in_array( (string) $state['order']['status'], array( 'paid', 'deposit' ), true ) && empty( $next_pricing['paid_at'] ) ) {
 				$next_pricing['paid_at'] = current_time( 'mysql' );
 			}
+			$due_days = (int) \UltraFact\Options::all()['balance_due_days'];
+			if ( $due_days > 0 && (int) ( $next_pricing['remaining_toman'] ?? 0 ) >= 1000 && empty( $next_pricing['due_on'] ) ) {
+				$zone = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+				$next_pricing['due_on'] = ( new \DateTimeImmutable( 'now', $zone ) )->modify( '+' . $due_days . ' days' )->format( 'Y-m-d' );
+			}
 			$order_patch = array(
 				'status'       => (string) $state['order']['status'],
 				'payment_mode' => (string) ( $state['order']['payment_mode'] ?? $before_order['payment_mode'] ?? '' ),
@@ -325,7 +335,22 @@ final class Checkout {
 			return true;
 		}
 
-		return Store::commitSettlement( $patches, (int) $before_order['id'], $order_patch );
+		$saved = Store::commitSettlement( $patches, (int) $before_order['id'], $order_patch );
+		if ( $saved ) {
+			foreach ( $state['payments'] as $payment ) {
+				$previous = null;
+				foreach ( $before_payments as $row ) {
+					if ( (int) $row['id'] === (int) $payment['id'] ) {
+						$previous = $row;
+						break;
+					}
+				}
+				if ( 'verified' === (string) $payment['status'] && ( ! is_array( $previous ) || 'verified' !== (string) $previous['status'] ) ) {
+					\UltraFact\Notifier::payment( $state['order'], $payment );
+				}
+			}
+		}
+		return $saved;
 	}
 
 	/**

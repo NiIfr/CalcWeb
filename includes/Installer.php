@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const DB_VERSION = '3';
+	public const DB_VERSION = '4';
 
 	/**
 	 * Install when the stored schema version is older.
@@ -39,6 +39,8 @@ final class Installer {
 		$payments = Store::table( 'payments' );
 		$contracts = Store::table( 'contracts' );
 		$consults = Store::table( 'consultations' );
+		$gates    = Store::table( 'gates' );
+		$messages = Store::table( 'messages' );
 
 		dbDelta(
 			"CREATE TABLE {$forms} (
@@ -126,6 +128,37 @@ final class Installer {
 				sms_error text NULL,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$gates} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				kind varchar(20) NOT NULL DEFAULT '',
+				secret_hash varchar(64) NOT NULL DEFAULT '',
+				expires_at varchar(19) NOT NULL DEFAULT '',
+				attempts smallint(5) unsigned NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				KEY order_kind (order_id, kind)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$messages} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				event_key varchar(191) NOT NULL DEFAULT '',
+				phone varchar(32) NOT NULL DEFAULT '',
+				body text NULL,
+				status varchar(20) NOT NULL DEFAULT 'pending',
+				error text NULL,
+				created_at datetime NOT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY event_key (event_key),
+				KEY order_id (order_id)
 			) {$charset};"
 		);
 
