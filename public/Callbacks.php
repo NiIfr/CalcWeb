@@ -101,13 +101,43 @@ final class Callbacks {
 			return;
 		}
 
+		$this->paint( OrderPage::render( $order, $error ) );
+	}
+
+	/**
+	 * Print plugin markup inside the theme so the theme font and header stay.
+	 */
+	private function paint( string $body ): void {
+		if ( ! wp_style_is( 'ultrafact', 'registered' ) ) {
+			wp_register_style( 'ultrafact', ULTRAFACT_URL . 'assets/css/frontend.css', array(), ULTRAFACT_VERSION );
+		}
+		wp_enqueue_style( 'ultrafact' );
+		nocache_headers();
 		status_header( 200 );
 		header( 'Cache-Control: private, no-store' );
-		echo '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>سفارش</title>';
-		echo '<link rel="stylesheet" href="' . esc_url( ULTRAFACT_URL . 'assets/css/frontend.css?ver=' . ULTRAFACT_VERSION ) . '">';
-		echo '</head><body class="uf-result-body">';
-		echo OrderPage::render( $order, $error ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the renderer.
-		echo '</body></html>';
+
+		if ( locate_template( 'header.php' ) ) {
+			get_header();
+			echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the caller.
+			get_footer();
+			exit;
+		}
+
+		?>
+		<!DOCTYPE html>
+		<html <?php language_attributes(); ?> dir="rtl">
+		<head>
+			<meta charset="<?php bloginfo( 'charset' ); ?>">
+			<meta name="viewport" content="width=device-width, initial-scale=1">
+			<?php wp_head(); ?>
+		</head>
+		<body <?php body_class(); ?>>
+			<?php wp_body_open(); ?>
+			<?php echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the caller. ?>
+			<?php wp_footer(); ?>
+		</body>
+		</html>
+		<?php
 		exit;
 	}
 
@@ -197,42 +227,30 @@ final class Callbacks {
 		$failure = (string) ( $order['pricing']['failure'] ?? '' );
 		$title   = 'paid' === $status || 'deposit' === $status ? 'پرداخت ثبت شد' : ( 'failed' === $status ? 'پرداخت انجام نشد' : ( 'pending' === $status ? 'پرداخت در حال تأیید است' : 'وضعیت سفارش' ) );
 
-		nocache_headers();
-		status_header( 200 );
+		ob_start();
 		?>
-		<!DOCTYPE html>
-		<html lang="fa" dir="rtl">
-		<head>
-			<meta charset="utf-8">
-			<meta name="viewport" content="width=device-width, initial-scale=1">
-			<title><?php echo esc_html( $title ); ?></title>
-			<link rel="stylesheet" href="<?php echo esc_url( ULTRAFACT_URL . 'assets/css/frontend.css?ver=' . ULTRAFACT_VERSION ); ?>">
-		</head>
-		<body class="uf-result-body">
-			<main class="uf-result">
-				<p class="uf-kicker">وبلبز</p>
-				<h1><?php echo esc_html( $title ); ?></h1>
-				<p>شماره سفارش <?php echo esc_html( (string) $present['number'] ); ?></p>
-				<?php if ( '' !== $failure && 'failed' === $status ) : ?>
-					<p class="uf-error"><?php echo esc_html( $failure ); ?></p>
+		<main class="uf-result" dir="rtl">
+			<p class="uf-kicker">وبلبز</p>
+			<h1><?php echo esc_html( $title ); ?></h1>
+			<p>شماره سفارش <?php echo esc_html( (string) $present['number'] ); ?></p>
+			<?php if ( '' !== $failure && 'failed' === $status ) : ?>
+				<p class="uf-error"><?php echo esc_html( $failure ); ?></p>
+			<?php endif; ?>
+			<?php if ( (int) ( $present['pricing']['paid_toman'] ?? 0 ) > 0 ) : ?>
+				<p>مبلغ پرداخت‌شده: <?php echo esc_html( number_format( (int) $present['pricing']['paid_toman'] ) ); ?> تومان</p>
+				<p>مانده: <?php echo esc_html( number_format( (int) ( $present['pricing']['remaining_toman'] ?? 0 ) ) ); ?> تومان</p>
+			<?php endif; ?>
+			<?php if ( ! empty( $present['pricing']['transaction_id'] ) ) : ?>
+				<p>شماره پیگیری: <?php echo esc_html( (string) $present['pricing']['transaction_id'] ); ?></p>
+			<?php endif; ?>
+			<p class="uf-actions">
+				<a class="uf-button" href="<?php echo esc_url( (string) $present['invoice_url'] ); ?>">دانلود فاکتور</a>
+				<?php if ( '' !== $present['contract_url'] ) : ?>
+					<a class="uf-button uf-button-ghost" href="<?php echo esc_url( (string) $present['contract_url'] ); ?>">دانلود قرارداد</a>
 				<?php endif; ?>
-				<?php if ( (int) ( $present['pricing']['paid_toman'] ?? 0 ) > 0 ) : ?>
-					<p>مبلغ پرداخت‌شده: <?php echo esc_html( number_format( (int) $present['pricing']['paid_toman'] ) ); ?> تومان</p>
-					<p>مانده: <?php echo esc_html( number_format( (int) ( $present['pricing']['remaining_toman'] ?? 0 ) ) ); ?> تومان</p>
-				<?php endif; ?>
-				<?php if ( ! empty( $present['pricing']['transaction_id'] ) ) : ?>
-					<p>شماره پیگیری: <?php echo esc_html( (string) $present['pricing']['transaction_id'] ); ?></p>
-				<?php endif; ?>
-				<p class="uf-actions">
-					<a class="uf-button" href="<?php echo esc_url( (string) $present['invoice_url'] ); ?>">دانلود فاکتور</a>
-					<?php if ( '' !== $present['contract_url'] ) : ?>
-						<a class="uf-button uf-button-ghost" href="<?php echo esc_url( (string) $present['contract_url'] ); ?>">دانلود قرارداد</a>
-					<?php endif; ?>
-				</p>
-			</main>
-		</body>
-		</html>
+			</p>
+		</main>
 		<?php
-		exit;
+		$this->paint( (string) ob_get_clean() );
 	}
 }

@@ -7,6 +7,8 @@
 
 namespace UltraFact\Pdf;
 
+use UltraFact\ThemeFont;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -38,6 +40,14 @@ final class Engine {
 			'useOTL'     => 0xFF,
 			'useKashida' => 75,
 		);
+		$theme_font = ThemeFont::installed();
+		if ( is_array( $theme_font ) ) {
+			foreach ( $theme_font['dirs'] as $dir ) {
+				$font_dirs[] = $dir;
+			}
+			$font_data['theme'] = $theme_font['data'];
+		}
+		$family = ThemeFont::cssName();
 
 		$mpdf = new \Mpdf\Mpdf(
 			array(
@@ -46,7 +56,7 @@ final class Engine {
 				'tempDir'       => $temp_dir,
 				'fontDir'       => $font_dirs,
 				'fontdata'      => $font_data,
-				'default_font'  => 'vazirmatn',
+				'default_font'  => $family,
 				'directionality'=> 'rtl',
 				'margin_top'    => 16,
 				'margin_bottom' => 16,
@@ -58,7 +68,7 @@ final class Engine {
 		$mpdf->SetDirectionality( 'rtl' );
 		$mpdf->SetWatermarkText( $watermark, 0.08 );
 		$mpdf->showWatermarkText = true;
-		$mpdf->watermark_font    = 'vazirmatn';
+		$mpdf->watermark_font    = $family;
 		$mpdf->WriteHTML( $html );
 
 		return (string) $mpdf->Output( '', \Mpdf\Output\Destination::STRING_RETURN );

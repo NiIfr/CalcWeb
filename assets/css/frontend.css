@@ -1,19 +1,5 @@
-@font-face {
-	font-family: Vazirmatn;
-	src: url("../fonts/Vazirmatn-Regular.ttf") format("truetype");
-	font-weight: 400;
-	font-display: swap;
-}
-
-@font-face {
-	font-family: Vazirmatn;
-	src: url("../fonts/Vazirmatn-Bold.ttf") format("truetype");
-	font-weight: 700;
-	font-display: swap;
-}
-
 .uf,
-.uf-result-body {
+.uf-result {
 	--uf-purple: #6f6aa3;
 	--uf-deep: #3e3c57;
 	--uf-orange: #ff8f70;
@@ -24,7 +10,7 @@
 	--uf-line: #eadfd8;
 	--uf-soft: #f6f3fb;
 	color: var(--uf-ink);
-	font-family: Vazirmatn, Tahoma, sans-serif;
+	font-family: inherit;
 }
 
 .uf {
@@ -319,14 +305,6 @@
 .uf-error,
 .uf-message:not(:empty) {
 	color: #ffd7cc;
-}
-
-.uf-result-body {
-	margin: 0;
-	min-height: 100vh;
-	background:
-		radial-gradient(circle at 100% 0%, rgba(255, 143, 112, 0.35), transparent 30%),
-		var(--uf-cream);
 }
 
 .uf-result {

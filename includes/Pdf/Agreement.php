@@ -11,6 +11,7 @@ use UltraFact\Contracts;
 use UltraFact\Documents;
 use UltraFact\Options;
 use UltraFact\Store;
+use UltraFact\ThemeFont;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -46,7 +47,7 @@ final class Agreement {
 		$title    = $template ? (string) $template['title'] : 'قرارداد';
 
 		return '<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><style>'
-			. 'body{font-family:vazirmatn,sans-serif;color:#1d1d1f;font-size:12px;line-height:1.9;}'
+			. 'body{font-family:' . ThemeFont::cssName() . ',sans-serif;color:#1d1d1f;font-size:12px;line-height:1.9;}'
 			. 'h1,h2{color:#515070;} h1{font-size:20px;} h2{font-size:15px;margin-top:18px;}'
 			. '.brand{color:#ff8f70;font-weight:bold;}'
 			. 'table{width:100%;border-collapse:collapse;} th{background:#6f6aa3;color:#fff;padding:6px;text-align:right;} td{border-bottom:1px solid #e7e1f2;padding:6px;vertical-align:top;}'
