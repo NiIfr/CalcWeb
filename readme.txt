@@ -3,7 +3,7 @@ Contributors: weblabs
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,6 +21,10 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 4. برای پیگیری سفارش، برگهٔ جدا با `[ultrafact_order]` بساز و شناسه‌اش را در تنظیمات بگذار. اول افزونه را منتشر کن، بعد قالب را.
 
 == Changelog ==
+
+= 1.3.1 =
+* صفحهٔ مشتری فونت قالب را به ارث می‌برد. صفحهٔ نتیجهٔ پرداخت هم داخل قالب باز می‌شود.
+* اگر قالب فونت TTF یا OTF داشته باشد، PDF همان فونت را می‌خواند.
 
 = 1.3.0 =
 * مانده از پرداخت‌های تأییدشدهٔ همان سفارش حساب می‌شود. پیش‌فاکتور منقضی تلاش تازه نمی‌سازد.

@@ -41,7 +41,7 @@ final class Receipt {
 		<head>
 			<meta charset="utf-8">
 			<style>
-				body { font-family: vazirmatn, sans-serif; color: #1d1d1f; font-size: 13px; }
+				body { font-family: <?php echo esc_html( \UltraFact\ThemeFont::cssName() ); ?>, sans-serif; color: #1d1d1f; font-size: 13px; }
 				h1 { color: #515070; font-size: 22px; }
 			</style>
 		</head>

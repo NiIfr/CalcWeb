@@ -75,7 +75,7 @@ final class Invoice {
 		<head>
 			<meta charset="utf-8">
 			<style>
-				body { font-family: vazirmatn, sans-serif; color: #1d1d1f; font-size: 12px; }
+				body { font-family: <?php echo esc_html( \UltraFact\ThemeFont::cssName() ); ?>, sans-serif; color: #1d1d1f; font-size: 12px; }
 				h1 { color: #515070; font-size: 22px; margin: 0; }
 				.brand { color: #ff8f70; font-weight: bold; }
 				.head { border-bottom: 3px solid #6f6aa3; padding-bottom: 8px; margin-bottom: 12px; }
